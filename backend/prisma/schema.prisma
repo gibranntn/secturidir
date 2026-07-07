@@ -1,0 +1,187 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  email     String   @unique
+  name      String
+  password  String   // Added password field for auth
+  role      String   @default("STANDARD") // "ADMIN", "STANDARD" (SQLite doesn't support enums well in Prisma, using String)
+  permissions String? // JSON string of permissions e.g. ["VIEW_CONTACTS"]
+
+  lists          List[]   @relation("ListOwner")
+  listAccess     UserListAccess[]
+  assignedEvents EventGuest[] // Guests assigned to this user for confirmation
+  campaigns      Campaign[]
+  changesMade    ContactHistory[]
+}
+
+model UserListAccess {
+  userId  Int
+  user    User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listId  Int
+  list    List @relation(fields: [listId], references: [id], onDelete: Cascade)
+  @@id([userId, listId])
+}
+
+model Contact {
+  id              Int       @id @default(autoincrement())
+  rubro           String?
+  titulo          String?
+  nombres         String
+  primerApellido  String
+  segundoApellido String?
+  cargo           String?   @db.Text
+  institucion     String?   @db.Text
+  email           String?
+  telefonoOficina String?   @db.Text
+  celular         String?   @db.Text
+  cumpleanos      DateTime? // For birthday campaigns
+  asistente       String?   @db.Text
+  emailAsistente  String?
+  municipio       String?
+  estado          String?
+  periodo         String? // Added for bulk import
+  photoUrl        String? // Path to stored image
+  
+  contactEmails   ContactEmail[]
+  contactPhones   ContactPhone[]
+  listMemberships ListMember[]
+  eventGuests     EventGuest[]
+  campaignTargets CampaignTarget[]
+  history         ContactHistory[]
+}
+
+model ContactEmail {
+  id        Int      @id @default(autoincrement())
+  contactId Int
+  contact   Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  email     String   @unique
+  label     String?
+  isPrimary Boolean  @default(false)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([contactId])
+}
+
+model ContactPhone {
+  id        Int      @id @default(autoincrement())
+  contactId Int
+  contact   Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  number    String
+  type      String   @default("OTHER")
+  isPrimary Boolean  @default(false)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([contactId])
+  @@unique([contactId, number])
+}
+
+model List {
+  id              Int       @id @default(autoincrement())
+  name            String
+  category        String
+  hierarchy       Int       @default(99) // Default low priority
+  ownerId         Int?
+  owner           User?     @relation("ListOwner", fields: [ownerId], references: [id])
+  lastUpdated     DateTime  @default(now())
+  nextUpdateDue   DateTime  // Calculated: lastUpdated + 3 months
+
+  members         ListMember[]
+  campaignTargets CampaignTarget[]
+  userAccess      UserListAccess[]
+}
+
+model ListMember {
+  id        Int     @id @default(autoincrement())
+  listId    Int
+  list      List    @relation(fields: [listId], references: [id])
+  contactId Int
+  contact   Contact @relation(fields: [contactId], references: [id])
+  
+  // Specific fields for this contact in this list (if any override is needed)
+  customHierarchy Int? 
+  code            String? // Nomenclature code (e.g., "LIST-001") 
+  cargo           String?   @db.Text // Cargo específico en esta lista (puede diferir del cargo global del contacto)
+  lastVerified    DateTime? // Fecha de la última vez que se contactó/verificó a este miembro en esta lista
+  lastComment     String?   @db.Text // Comentario sobre la última verificación
+  
+  @@unique([listId, contactId]) // Prevent duplicate members in same list
+}
+
+model Campaign {
+  id          Int       @id @default(autoincrement())
+  subject     String
+  body        String // SQLite doesn't have Text type distinct from String, but Prisma maps String to Text in SQLite if needed or just TEXT
+  status      String    @default("DRAFT") // DRAFT, PENDING_APPROVAL, APPROVED, SENT
+  attachmentUrl String? // Path to uploaded file (PDF, etc.)
+  creatorId   Int
+  creator     User     @relation(fields: [creatorId], references: [id])
+  createdAt   DateTime  @default(now())
+  
+  targets     CampaignTarget[]
+  
+  // Event Conversion Fields
+  eventDate   DateTime?
+  eventId     Int?      // If converted to event
+  event       Event?    @relation(fields: [eventId], references: [id])
+}
+
+model CampaignTarget {
+  id          Int      @id @default(autoincrement())
+  campaignId  Int
+  campaign    Campaign @relation(fields: [campaignId], references: [id])
+  listId      Int?
+  list        List?    @relation(fields: [listId], references: [id])
+  contactId   Int?
+  contact     Contact? @relation(fields: [contactId], references: [id])
+}
+
+model Event {
+  id          Int      @id @default(autoincrement())
+  name        String
+  date        DateTime
+  guests      EventGuest[]
+  campaigns   Campaign[]
+}
+
+model EventGuest {
+  id          Int      @id @default(autoincrement())
+  eventId     Int
+  event       Event    @relation(fields: [eventId], references: [id])
+  contactId   Int
+  contact     Contact  @relation(fields: [contactId], references: [id])
+  status      String   @default("PENDING") // PENDING, CONFIRMED, DECLINED
+  
+  assignedUserId Int? // User responsible for confirming this guest
+  assignedUser   User? @relation(fields: [assignedUserId], references: [id])
+  notes          String? // Notes from the call/confirmation
+  
+  contacted       Boolean @default(false)
+  confirmationMethod String? // EMAIL, PHONE, WHATSAPP, etc.
+
+  @@unique([eventId, contactId])
+}
+
+model ContactHistory {
+  id          Int      @id @default(autoincrement())
+  contactId   Int
+  contact     Contact  @relation(fields: [contactId], references: [id])
+  fieldName   String
+  oldValue    String?  @db.Text
+  newValue    String?  @db.Text
+  changeDate  DateTime @default(now())
+  changedById Int?
+  changedBy   User?    @relation(fields: [changedById], references: [id])
+  comment     String?  @db.Text // Optional comment about the change
+}
