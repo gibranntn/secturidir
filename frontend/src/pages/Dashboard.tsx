@@ -12,10 +12,12 @@ import {
     Zap,
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { request } from '../api/client';
 import BirthdayWidget from '../components/BirthdayWidget';
 
 const Dashboard = () => {
+    const navigate = useNavigate();
     const [stats, setStats] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [sendingReminders, setSendingReminders] = useState(false);
@@ -88,25 +90,27 @@ const Dashboard = () => {
                 </p>
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-5">
                     {[
-                        { title: 'Total Contactos', value: stats.stats.totalContacts, Icon: Users, color: 'blue', sub: 'Correos unicos en el directorio' },
-                        { title: 'Listas Vencidas', value: stats.stats.overdueLists, Icon: AlertTriangle, color: 'red', sub: 'Requieren revisión urgente' },
-                        { title: 'Aprobaciones', value: stats.stats.pendingCampaigns, Icon: Mail, color: 'amber', sub: 'Campañas por validar' },
-                        { title: 'Eventos Activos', value: stats.stats.totalEvents, Icon: CheckCircle, color: 'emerald', sub: 'En curso' },
-                    ].map(({ title, value, Icon, color, sub }, i) => (
-                        <div
+                        { title: 'Total Contactos', value: stats.stats.totalContacts, Icon: Users, color: 'blue', sub: 'Correos unicos en el directorio', route: '/contacts' },
+                        { title: 'Listas Vencidas', value: stats.stats.overdueLists, Icon: AlertTriangle, color: 'red', sub: 'Requieren revisión urgente', route: '/lists' },
+                        { title: 'Aprobaciones', value: stats.stats.pendingCampaigns, Icon: Mail, color: 'amber', sub: 'Campañas por validar', route: '/admin/approvals' },
+                        { title: 'Eventos Activos', value: stats.stats.totalEvents, Icon: CheckCircle, color: 'emerald', sub: 'En curso', route: '/events' },
+                    ].map(({ title, value, Icon, color, sub, route }, i) => (
+                        <button
                             key={i}
-                            className="card-3d bg-white p-5 flex items-start gap-4 hover-lift animate-scale-in"
+                            onClick={() => navigate(route!)}
+                            className="card-3d bg-white p-5 flex items-start gap-4 hover-lift animate-scale-in cursor-pointer text-left w-full transition-all hover:shadow-lg hover:-translate-y-1 active:translate-y-0 border-2 border-transparent hover:border-slate-200 group"
                             style={{ animationDelay: `${i * 60}ms` }}
                         >
-                            <div className={`p-3 rounded-xl bg-${color}-50 border border-${color}-100 shrink-0`}>
+                            <div className={`p-3 rounded-xl bg-${color}-50 border border-${color}-100 shrink-0 group-hover:scale-110 transition-transform`}>
                                 <Icon size={22} className={`text-${color}-500`} />
                             </div>
-                            <div className="min-w-0">
+                            <div className="min-w-0 flex-1">
                                 <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wide truncate">{title}</p>
                                 <h3 className="text-3xl font-extrabold text-slate-800 leading-none mt-1">{value ?? '—'}</h3>
                                 <p className="text-[11px] text-slate-400 mt-1.5 truncate">{sub}</p>
                             </div>
-                        </div>
+                            <ChevronRight size={18} className="text-slate-300 shrink-0 group-hover:text-blue-500 group-hover:translate-x-1 transition-all" />
+                        </button>
                     ))}
                 </div>
             </section>
