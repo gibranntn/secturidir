@@ -50,8 +50,8 @@ export class ContactService {
 
     private buildBaseContactData(data: any, primaryEmail: string | null, phones: ContactPhoneInput[]) {
         const primaryCellular = phones.find((phone) => phone.type === 'CELULAR')?.number || null;
-        const primaryOffice = phones.find((phone) => phone.type === 'OFICINA')?.number || null;
         const fallbackPrimaryPhone = phones.find((phone) => phone.isPrimary)?.number || phones[0]?.number || null;
+        const officePhone = this.normalizePhone(data.telefonoOficina);
 
         return {
             photoUrl: data.photoUrl || null,
@@ -64,13 +64,24 @@ export class ContactService {
             institucion: this.sanitizeText(data.institucion),
             email: primaryEmail,
             celular: primaryCellular || fallbackPrimaryPhone,
-            telefonoOficina: primaryOffice,
+            telefonoOficina: officePhone,
+            extensionOficina: this.sanitizeText(data.extensionOficina),
             cumpleanos: data.cumpleanos || null,
             asistente: this.sanitizeText(data.asistente),
+            asistenteTitulo: this.sanitizeText(data.asistenteTitulo),
+            asistenteCargo: this.sanitizeText(data.asistenteCargo),
             emailAsistente: this.normalizeEmail(data.emailAsistente),
+            telefonoAsistente: this.normalizePhone(data.telefonoAsistente),
+            secretarioTitulo: this.sanitizeText(data.secretarioTitulo),
+            secretarioNombre: this.sanitizeText(data.secretarioNombre),
+            secretarioCargo: this.sanitizeText(data.secretarioCargo),
+            secretarioEmail: this.normalizeEmail(data.secretarioEmail),
+            secretarioTelefono: this.normalizePhone(data.secretarioTelefono),
             municipio: this.sanitizeText(data.municipio),
             estado: this.sanitizeText(data.estado),
-            periodo: this.sanitizeText(data.periodo)
+            periodo: this.sanitizeText(data.periodo),
+            fechaInicioPeriodo: data.fechaInicioPeriodo || null,
+            fechaFinPeriodo: data.fechaFinPeriodo || null
         };
     }
 
@@ -142,18 +153,13 @@ export class ContactService {
             }));
 
         const legacyCellular = this.normalizePhone(data.celular ?? existingContact?.celular);
-        const legacyOffice = this.normalizePhone(data.telefonoOficina ?? existingContact?.telefonoOficina);
 
         if (legacyCellular && !normalized.some((item: ContactPhoneInput) => item.number === legacyCellular)) {
             normalized.unshift({ number: legacyCellular, type: 'CELULAR', isPrimary: true });
         }
 
-        if (legacyOffice && !normalized.some((item: ContactPhoneInput) => item.number === legacyOffice)) {
-            normalized.push({ number: legacyOffice, type: 'OFICINA', isPrimary: !legacyCellular });
-        }
-
         const deduped = normalized.filter((item: ContactPhoneInput, index: number, source: ContactPhoneInput[]) =>
-            source.findIndex((candidate) => candidate.number === item.number && candidate.type === item.type) === index
+            item.type !== 'OFICINA' && source.findIndex((candidate) => candidate.number === item.number && candidate.type === item.type) === index
         );
 
         if (deduped.length === 0) {

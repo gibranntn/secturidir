@@ -1,694 +1,802 @@
-# SECTURIDIR - CRM Institucional: Proceso Completo Paso a Paso
+# SECTURIDIR - Proceso Completo Actualizado
 
-## ¿Qué es este proyecto?
+## Qué es SECTURIDIR
 
-**SECTURIDIR** es una plataforma **CRM (Customer Relationship Management) institucional** construida para la **Secretaría de Turismo de Guanajuato, México**. Es una aplicación web full-stack diseñada para gestionar contactos institucionales, organizarlos en listas, enviar campañas masivas de correo electrónico, gestionar eventos con confirmación de invitados, y monitorear la "salud" de las listas de contactos mediante un sistema de ciclo de verificación.
+SECTURIDIR es un CRM institucional pensado para administrar contactos de directorio, listas temáticas, pre-eventos, eventos, invitaciones por correo, confirmaciones de asistencia y control de acceso por QR.
 
----
+La idea central del sistema es esta:
 
-## Stack Tecnológico
-
-| Capa | Tecnología |
-|------|------------|
-| **Frontend** | React 19 + TypeScript + Vite + Tailwind CSS + Framer Motion + Three.js (escena 3D login) + Recharts + jsPDF + Lucide Icons |
-| **Backend** | Node.js + Express + TypeScript + Prisma ORM |
-| **Base de Datos** | MySQL (configurable, originalmente SQLite) |
-| **Autenticación** | JWT (JSON Web Tokens) + bcrypt para hashing de contraseñas |
-| **Email** | Nodemailer (SMTP, soporta Gmail, Outlook, SendGrid) |
-| **Subida de Archivos** | Multer (fotos, adjuntos de campañas, imágenes de cumpleaños, importación Excel) |
-| **Procesamiento de Archivos** | Librería XLSX (importación y exportación Excel/CSV) |
+- Existe un solo contacto global por persona.
+- Ese mismo contacto puede aparecer en muchas listas.
+- Cada lista puede tener datos auxiliares propios de esa aparición.
+- Al invitar a un evento no se deben mandar correos duplicados.
+- Cada invitado debe tener un QR único por evento.
+- El día del evento ese QR debe servir para registrar asistencia real.
 
 ---
 
-## Estructura del Proyecto
+## Principio Rector del Sistema
 
-```
-secturidir/
-├── backend/                    # API Node.js/Express
-│   ├── src/
-│   │   ├── index.ts            # Punto de entrada - Servidor Express
-│   │   ├── config/db.ts        # Singleton de Prisma Client
-│   │   ├── routes/             # 9 archivos de rutas (auth, contacts, lists, campaigns, events, import, users, dashboard, birthdays)
-│   │   ├── controllers/        # 8 archivos de controladores
-│   │   ├── services/           # 9 archivos de servicios (lógica de negocio)
-│   │   ├── middleware/         # authMiddleware.ts, uploadMiddleware.ts
-│   │   └── utils/email.ts      # Envío de emails con Nodemailer
-│   ├── prisma/
-│   │   ├── schema.prisma       # Esquema de base de datos (10 modelos)
-│   │   ├── seed.ts             # Seed de usuario admin
-│   │   └── migrations/         # Historial de migraciones Prisma
-│   └── uploads/                # Archivos subidos (fotos, imágenes cumpleaños, adjuntos)
-├── frontend/                   # SPA React/Vite
-│   ├── src/
-│   │   ├── main.tsx            # Punto de entrada
-│   │   ├── App.tsx             # Configuración de rutas (16 rutas)
-│   │   ├── api/client.ts       # Cliente HTTP con autenticación JWT
-│   │   ├── layouts/DashboardLayout.tsx  # Layout principal con sidebar
-│   │   ├── pages/              # 16 componentes de página
-│   │   ├── components/         # 7 componentes reutilizables
-│   │   └── utils/              # Utilidades de exportación, validación de importación
-└── docs/                       # Documentación
-```
+La regla más importante del proyecto es:
 
----
+**una persona no debe existir duplicada como contacto global solo porque aparece en varias listas.**
 
-## Flujo Completo del Proceso Paso a Paso
+Ejemplo:
 
----
+- Libia puede estar en varias listas.
+- Puede tener diferentes cargos o contextos por lista.
+- Pero sigue siendo una sola persona en el sistema.
 
-## FASE 1: Inicialización y Configuración de la Aplicación
+Por eso el sistema se divide en dos niveles:
 
-### Paso 1: Configuración del Entorno
+### 1. Datos generales del contacto
 
-1. El backend lee el archivo `.env` mediante `dotenv.config()` en `backend/src/index.ts`
-2. Variables clave configuradas:
-   - `PORT`: Puerto del servidor (por defecto 5001)
-   - `DATABASE_URL`: Cadena de conexión a MySQL
-   - `JWT_SECRET`: Clave secreta para firmar tokens JWT
-   - Credenciales SMTP (host, puerto, usuario, contraseña)
-   - `SIMULATE_EMAIL`: Flag para simular envío de emails (log en consola)
-3. El frontend lee su `.env` para `VITE_API_BASE_URL`
+Son los datos únicos y globales de la persona.
 
-### Paso 2: Conexión a la Base de Datos
+Estos datos viven en `Contact`.
 
-1. Prisma Client se inicializa como singleton en `backend/src/config/db.ts`
-2. Se conecta a MySQL usando `DATABASE_URL`
-3. El esquema define 10 modelos principales:
-   - `User`: Usuarios del sistema (admin/standard)
-   - `UserListAccess`: Acceso de usuarios a listas específicas
-   - `Contact`: Contactos institucionales
-   - `ContactEmail`: Múltiples emails por contacto
-   - `ContactPhone`: Múltiples teléfonos por contacto
-   - `List`: Listas de contactos
-   - `ListMember`: Miembros de una lista (con verificación)
-   - `Campaign`: Campañas de email
-   - `CampaignTarget`: Listas/contactos objetivo de campañas
-   - `Event`: Eventos
-   - `EventGuest`: Invitados a eventos
-   - `ContactHistory`: Historial de cambios en contactos
+Ejemplos:
 
-### Paso 3: Arranque del Servidor Backend
+- Foto
+- Nombre
+- Apellidos
+- Título
+- Correo principal
+- Correos adicionales del contacto
+- Celulares del contacto
+- Teléfono de oficina
+- Extensión
+- Institución general
+- Rubro
+- Cumpleaños
+- Inicio de periodo
+- Fin de periodo
 
-1. Se crea la aplicación Express en `backend/src/index.ts`
-2. Se aplican middlewares:
-   - CORS para permitir peticiones del frontend
-   - Parseo de JSON
-   - Servidor de archivos estáticos para `/uploads`
-3. Se registran 9 grupos de rutas:
-   - `/api/campaigns` → Campañas de email masivo
-   - `/api/events` → Gestión de eventos
-   - `/api/auth` → Autenticación
-   - `/api/contacts` → CRUD de contactos
-   - `/api/lists` → Gestión de listas
-   - `/api/import` → Importación masiva Excel/CSV
-   - `/api/users` → Gestión de usuarios (solo admin)
-   - `/api/dashboard` → Estadísticas y recordatorios
-   - `/api/birthdays` → Detección y envío de cumpleaños
-4. El servidor escucha en el puerto 5001
+Si se cambia un dato general, **se actualiza el contacto completo** y por lo tanto ese cambio se refleja en todas las listas donde aparezca.
 
-### Paso 4: Construcción y Servicio del Frontend
+### 2. Datos auxiliares o específicos de la lista
 
-1. El servidor de desarrollo Vite arranca en el puerto 5173
-2. La aplicación React se renderiza con `BrowserRouter` usando la URL base del entorno
-3. Se definen 16 rutas con guards de rutas protegidas
+Son datos que cambian dependiendo de la lista donde aparece esa persona.
+
+Estos datos viven en `ListMember`.
+
+Ejemplos:
+
+- Cargo en esa lista
+- Jerarquía personalizada dentro de esa lista
+- Notas de saneamiento de esa lista
+- Estado de verificación de esa aparición
+
+Si se cambia un dato auxiliar, **solo cambia esa aparición dentro de esa lista** y no afecta a las demás listas.
 
 ---
 
-## FASE 2: Flujo de Autenticación de Usuario
+## Cómo está modelada la información
 
-### Paso 1: Página de Login (`/login`)
+## Contacto global
 
-1. El usuario ingresa su email y contraseña
-2. Se renderiza una escena animada 3D de fondo (Three.js)
-3. El formulario envía un POST a `/api/auth/login`
+Un contacto global representa a una sola persona real.
 
-### Paso 2: Autenticación en Backend (`AuthController.ts`)
+Debe existir una sola vez.
 
-1. Se busca el usuario por email en la base de datos
-2. Se compara la contraseña usando bcrypt
-3. Si es correcta, se genera un token JWT con el payload:
-   ```
-   { id, email, role, permissions }
-   ```
-   - Expiración: 24 horas
-4. Se retorna: `{ token, user: { id, name, role, permissions } }`
+Campos generales relevantes:
 
-### Paso 3: Almacenamiento del Token en Frontend
+- `titulo`
+- `nombres`
+- `primerApellido`
+- `segundoApellido`
+- `cargo` general
+- `institucion`
+- `rubro`
+- `email` principal
+- correos adicionales
+- celulares
+- `telefonoOficina`
+- `extension`
+- `cumpleanos`
+- `periodoInicio`
+- `periodoFin`
+- `photoUrl`
 
-1. El token se guarda en `localStorage`
-2. El objeto de usuario se guarda en `localStorage`
-3. Redirección basada en jerarquía de permisos:
-   - Si tiene `VIEW_DASHBOARD` → `/`
-   - Si tiene `VIEW_CONTACTS` → `/contacts`
-   - Si tiene `VIEW_LISTS` → `/lists`
-   - Si tiene `VIEW_CAMPAIGNS` → `/campaigns`
-   - Si tiene `VIEW_EVENTS` → `/events`
+## Lista
 
-### Paso 4: Guard de Rutas Protegidas
+Una lista representa un grupo de trabajo o clasificación.
 
-1. Cada llamada posterior a la API incluye el header:
-   ```
-   Authorization: Bearer <token>
-   ```
-2. El middleware `authenticateToken` valida el JWT en rutas protegidas
-3. El middleware `requirePermission` verifica permisos granulares:
-   - `VIEW_DASHBOARD`, `VIEW_CONTACTS`, `VIEW_LISTS`, `VIEW_CAMPAIGNS`, `VIEW_EVENTS`
-   - `MANAGE_LISTS`, `DELETE_LISTS`, `VERIFY_MEMBERS`
-4. El middleware `requireAdmin` restringe rutas solo para administradores
+Ejemplos:
 
----
+- Secretarías de Turismo
+- Diputados
+- Alcaldes
+- Gabinete ampliado
 
-## FASE 3: Gestión de Contactos (Funcionalidad Core)
+La lista sirve para:
 
-### Paso 1: Ver Contactos (`/contacts`)
+- organizar contactos
+- segmentar campañas
+- asignar responsables
+- llevar control de salud y saneamiento
 
-1. El frontend llama a `GET /api/contacts?page=1&limit=10&search=`
-2. `ContactService.getContacts()`:
-   - Paginación de resultados
-   - Búsqueda por nombre, email, institución, cargo
-   - Incluye emails, teléfonos y membresías a listas de cada contacto
-3. Se muestran los contactos en tabla con paginación
+## Miembro de lista
 
-### Paso 2: Crear Contacto
+La unión entre un contacto global y una lista es `ListMember`.
 
-1. El usuario llena el formulario con:
-   - Nombre, apellidos
-   - Emails (múltiples)
-   - Teléfonos (múltiples)
-   - Cargo, institución
-   - Fecha de cumpleaños
-   - Foto opcional (upload vía multer)
-2. `ContactService.createContact()`:
-   - Verifica que no exista un contacto con el mismo email (retorna 409 si existe)
-   - Crea el registro `Contact`
-   - Crea registros `ContactEmail` asociados
-   - Crea registros `ContactPhone` asociados
-   - Guarda la foto en `/uploads/photos/`
+Eso significa:
 
-### Paso 3: Editar Contacto
+- una persona puede pertenecer a varias listas
+- cada lista puede tener una versión contextual de esa persona
+- no se crean varios contactos solo por pertenecer a varias listas
 
-1. Se actualizan los campos del contacto
-2. Cada cambio se rastrea en el modelo `ContactHistory`:
-   - Valor anterior
-   - Valor nuevo
-   - Quién hizo el cambio
-   - Cuándo se hizo
-3. Se actualizan los registros `ContactEmail` y `ContactPhone`
+Ejemplo conceptual:
 
-### Paso 4: Eliminar Contacto
+- Contacto global: Libia Dennise
+- Lista A: aparece como Gobernadora
+- Lista B: aparece como Invitada de Honor
+- Lista C: aparece con una jerarquía especial
 
-1. Se realiza eliminación en cascada:
-   - Emails relacionados (`ContactEmail`)
-   - Teléfonos relacionados (`ContactPhone`)
-   - Membresías a listas (`ListMember`)
-   - Invitaciones a eventos (`EventGuest`)
-   - Objetivos de campañas (`CampaignTarget`)
-   - Historial de cambios (`ContactHistory`)
-
-### Paso 5: Importación Masiva (`POST /api/import/contacts`)
-
-1. El usuario sube un archivo Excel (.xlsx) o CSV
-2. `ImportService.importContacts()` procesa el archivo:
-   - **Paso 5.1:** Lee la hoja de cálculo con la librería XLSX
-   - **Paso 5.2:** Valida columnas requeridas (nombre, apellido)
-   - **Paso 5.3:** Auto-detecta mapeo de columnas (soporta muchas variaciones de encabezados)
-   - **Paso 5.4:** Por cada fila:
-     - Verifica si el contacto ya existe por email
-     - **Si existe:** Enriquece con nuevos emails/teléfonos, vincula a lista si se especifica
-     - **Si es nuevo:** Crea el contacto con todos los campos, vincula a lista si se especifica
-   - **Paso 5.5:** Retorna resumen:
-     - `created`: Contactos nuevos creados
-     - `reused`: Contactos existentes reutilizados
-     - `linked`: Contactos vinculados a listas
-     - `enriched`: Contactos enriquecidos con datos nuevos
-
-### Paso 6: Exportar Contactos
-
-1. El frontend exporta a Excel (XLSX) o PDF
-2. Para PDF usa `jspdf` + `jspdf-autotable`
-3. Se pueden exportar contactos filtrados por lista, búsqueda, etc.
+Sigue siendo el mismo contacto global, con distintas apariciones en listas.
 
 ---
 
-## FASE 4: Gestión de Listas y Monitoreo de Salud
+## Llave principal y deduplicación
 
-### Paso 1: Crear Lista
+Hoy la lógica principal de deduplicación parte del correo.
 
-1. El administrador crea una lista con:
-   - Nombre
-   - Categoría
-   - Jerarquía (nivel de prioridad)
-2. `nextUpdateDue` se establece automáticamente a 3 meses desde la creación
+## Regla práctica actual
 
-### Paso 2: Ver Listas con Estado de Salud
+- El correo principal es la referencia más fuerte para detectar si una persona ya existe.
+- Al importar listas, el sistema intenta reutilizar el contacto ya existente en lugar de crear otro.
+- Si la persona ya existe, se crea o actualiza su aparición dentro de la nueva lista.
 
-1. `ListService.getLists()` calcula la salud de cada lista:
-   - **Verde**: Última verificación hace menos de 1.5 meses
-   - **Amarillo**: Última verificación hace 1.5-2.5 meses
-   - **Rojo**: Última verificación hace más de 2.5 meses
-2. Usuarios estándar solo ven listas a las que tienen acceso (vía `UserListAccess`)
+## Riesgo importante
 
-### Paso 3: Agregar Miembros a una Lista
+Si alguien cambia el correo llave manualmente, pueden pasar dos cosas:
 
-1. Se agregan contactos individuales o en bulk
-2. Se genera automáticamente un código de nomenclatura (ej: "PRE-001")
-3. Se establece `customHierarchy` para ordenamiento dentro de la lista
+- que el sistema piense que es una persona nueva
+- que se rompa la relación esperada con el contacto anterior
 
-### Paso 4: Verificar Miembro (`POST /lists/:id/members/:contactId/verify`)
+## Recomendación funcional
 
-1. El usuario confirma que la información del contacto sigue siendo precisa
-2. Se actualiza el timestamp `lastVerified` en `ListMember`
-3. Opcionalmente se actualizan datos del contacto (se rastrea en `ContactHistory`)
-4. Opcionalmente se actualiza el `cargo` específico para esta membresía
-5. Si TODOS los miembros están en verde:
-   - Se reinicia el ciclo de la lista
-   - `lastUpdated` = ahora
-   - `nextUpdateDue` = +3 meses
+La mejor práctica para este proyecto es:
 
-### Paso 5: Verificar Lista Completa (`POST /lists/:id/verify`)
+- mantener un `correo principal`
+- permitir correos secundarios
+- no usar el cambio libre del correo principal como si fuera una identidad totalmente nueva sin validación
 
-1. Marca toda la lista como verificada de una vez
-2. Reinicia el ciclo de 3 meses
+### Regla recomendada de negocio
 
-### Paso 6: Control de Acceso
+Si cambia el correo principal:
 
-1. `assertListAccess()` verifica la tabla `UserListAccess`
-2. Los administradores bypassan todas las verificaciones de acceso
-3. Usuarios estándar solo pueden ver/editar listas explícitamente asignadas
+1. el sistema debe conservar el historial
+2. el correo anterior idealmente debe quedar guardado como secundario
+3. no se debe crear un contacto nuevo automáticamente solo por ese cambio
+
+Eso ayuda a no duplicar personas.
 
 ---
 
-## FASE 5: Flujo de Campañas de Email
+## Estructura real de las listas de origen
 
-### Paso 1: Crear Campaña (`POST /api/campaigns`)
+Las listas que se van a cargar vienen con una estructura tipo directorio extendido.
 
-1. El usuario crea una campaña con:
-   - Asunto (subject)
-   - Cuerpo del email (HTML)
-   - Listas objetivo y/o contactos específicos
-   - Archivo adjunto opcional (PDF, etc.)
-   - `eventDate` opcional para conversión a evento
-2. El estado se establece en `PENDING_APPROVAL` por defecto
+Ejemplo real:
 
-### Paso 2: Resolución de Destinatarios (`CampaignService.buildRecipientResolution()`)
+- un titular principal
+- datos de secretaria particular
+- datos de asistente
+- municipio
+- estado
+- fechas de inicio y fin
 
-1. Recolecta todos los contactos de las listas objetivo + contactos directos
-2. Agrupa por email normalizado (minúsculas, sin espacios)
-3. Maneja duplicados: mismo email apareciendo en múltiples listas
-4. Selecciona el "mejor" contacto basado en jerarquía (menor número = mayor prioridad)
-5. Marca duplicados no resueltos para resolución manual
+## Decisión funcional ya tomada
 
-### Paso 3: Aprobación del Admin (`POST /api/campaigns/:id/approve`)
+En este proyecto:
 
-1. El administrador revisa la campaña
-2. Si hay duplicados no resueltos, se bloquea la aprobación
-3. Si se aprueba, el estado cambia a `APPROVED`
-4. Si se configuró `eventDate`:
-   - Automáticamente se crea un `Event`
-   - Se crean registros `EventGuest` para cada destinatario
+- el **titular sí es el contacto principal**
+- secretaria particular y asistente **no son contactos globales independientes**
+- son parte auxiliar o contextual del registro del titular
 
-### Paso 4: Enviar Campaña (`POST /api/campaigns/:id/status` con `status=SENT`)
-
-1. Itera a través de los destinatarios resueltos
-2. Envía emails individuales vía `sendEmail()`:
-   - Si `SIMULATE_EMAIL=true`: log en consola en lugar de enviar
-   - Incluye adjunto si existe
-3. Actualiza el estado de la campaña a `SENT`
-4. Retorna resumen:
-   - `total`: Total de destinatarios
-   - `sent`: Emails enviados exitosamente
-   - `failed`: Emails fallidos
-   - `errors`: Lista de errores
-
-### Paso 5: Estados de Campaña
-
-```
-DRAFT → PENDING_APPROVAL → APPROVED → SENT
-```
+Eso significa que el sistema debe respetar el formato en que llegan las hojas, pero sin romper la unicidad del contacto principal.
 
 ---
 
-## FASE 6: Gestión de Eventos
+## Regla de edición: cómo funciona en la práctica
 
-### Paso 1: Crear Evento
+## Editar desde Contactos
 
-1. El usuario crea un evento con:
-   - Nombre
-   - Fecha
+Cuando alguien entra a editar un contacto desde el módulo de contactos:
 
-### Paso 2: Agregar Invitados desde Listas (`POST /events/:id/guests`)
+- se abre un modal completo
+- aparecen todos los campos
+- los datos generales editan el contacto global
+- la foto es única y global
 
-1. El usuario selecciona una o más listas
-2. El sistema encuentra el mejor contacto por email (menor jerarquía)
-3. Verifica invitados existentes; actualiza si el nuevo contacto tiene mayor prioridad
-4. Crea registros `EventGuest`
+Esto afecta todas las listas donde exista ese contacto.
 
-### Paso 3: Distribuir Invitados (`POST /events/distribute-guests`)
+## Editar desde una lista
 
-1. Distribuye equitativamente invitados no asignados entre usuarios seleccionados
-2. Se usa para asignar responsabilidades de confirmación
+Cuando alguien sanea o edita un registro desde una lista:
 
-### Paso 4: Actualizar Estado de Invitado
+- usa el mismo modal base
+- ve todos los datos para tener contexto completo
+- si cambia un dato general, se actualiza el contacto global
+- si cambia un dato auxiliar, solo cambia esa lista
 
-1. Se rastrea:
-   - `status`: PENDING / CONFIRMED / DECLINED
-   - `notes`: Notas adicionales
-   - `contacted`: Booleano (sí/no contactado)
-   - `confirmationMethod`: EMAIL / PHONE / WHATSAPP
-2. El usuario asignado puede actualizar el estado de sus invitados
+## Regla simple
+
+- `general = se refleja en todo el sistema`
+- `auxiliar = solo cambia esa lista`
 
 ---
 
-## FASE 7: Dashboard y Monitoreo de Salud
+## Importación de listas y comportamiento esperado
 
-### Paso 1: Cargar Estadísticas del Dashboard (`GET /api/dashboard/stats`)
+Flujo esperado por el usuario:
 
-1. Se computan las siguientes métricas:
-   - Total de contactos únicos
-   - Listas vencidas (salud roja)
-   - Aprobaciones de campañas pendientes
-   - Eventos activos
-   - Desglose de salud (conteo verde/amarillo/rojo)
-   - Etapas de recordatorio (yellow_initial, yellow_repeat, pre_red, red)
+1. borrar datos de prueba
+2. crear listas nuevas
+3. subir un Excel por lista
+4. después subir otra lista
+5. si en la segunda lista ya viene una persona que estaba en la primera, el sistema no debe duplicarla
 
-### Paso 2: Cálculo de Etapas de Recordatorio
+## Qué pasa cuando una persona ya existe en una lista nueva
 
-Basado en los días máximos desde que cualquier miembro fue verificado por última vez:
+Si el contacto ya existe globalmente:
 
-| Etapa | Días sin verificar | Color |
-|-------|-------------------|-------|
-| Yellow Initial | 45+ días | 🟡 |
-| Yellow Repeat | 60+ días | 🟡 |
-| Pre-Red | 75+ días | 🟠 |
-| Red | 76+ días | 🔴 |
+- no se crea otro contacto
+- se reutiliza el contacto existente
+- se crea una nueva relación `ListMember` con la nueva lista
+- se conservan los datos generales compartidos
+- se guardan aparte los datos auxiliares específicos de la nueva lista
 
-### Paso 3: Enviar Recordatorios de Listas Vencidas (`POST /api/dashboard/reminders/overdue-lists`)
+## Resultado esperado
 
-1. Acción exclusiva de administrador
-2. Agrupa listas por propietario
-3. Envía email a cada propietario con sus listas vencidas
-4. Envía email de escalación a administradores para listas pre-red y red
-5. Retorna reporte:
-   - `sent`: Emails enviados
-   - `skipped`: Emails omitidos
-   - `errors`: Errores
-   - Desglose por etapa
-
-### Paso 4: Widget de Cumpleaños
-
-1. El frontend llama a `GET /api/birthdays/today`
-2. El backend filtra contactos donde mes/día de cumpleaños coincide con hoy
-3. Se muestra en el widget del dashboard con botón "Abrir Editor"
+- una sola persona en contactos
+- muchas apariciones válidas en listas
 
 ---
 
-## FASE 8: Sistema de Emails de Cumpleaños
+## Reglas de teléfonos y correos
 
-### Paso 1: Detectar Cumpleaños del Día
+Después del ajuste funcional, la estructura correcta quedó así:
 
-1. `BirthdayService.getTodayBirthdays()`:
-   - Consulta todos los contactos con cumpleaños no nulo
-   - Filtra por mes y día coincidentes (ignora el año)
-   - Elimina duplicados por email
+## Datos que pueden ser múltiples
 
-### Paso 2: Componer Email de Cumpleaños (página `/birthdays`)
+- correo principal y correos adicionales
+- celulares
 
-1. El usuario puede elegir entre:
-   - Mensaje estándar
-   - HTML personalizado
-2. El usuario puede subir una imagen (se guarda en `/uploads/birthday/`)
-3. La plantilla soporta placeholders:
-   - `{{nombre}}`: Nombre completo
-   - `{{primer_nombre}}`: Primer nombre
-   - `{{email}}`: Email del contacto
-   - `{{institucion}}`: Institución
-   - `{{imagen_url}}`: URL de la imagen subida
+## Datos que deben ser únicos por contacto
 
-### Paso 3: Enviar Emails de Cumpleaños (`POST /api/birthdays/send`)
+- teléfono de oficina
+- extensión
+- foto
 
-1. Itera a través de los contactos con cumpleaños hoy
-2. Genera email HTML personalizado para cada uno
-3. Envía vía `sendEmail()` con imagen opcional
-4. Guarda entrada en `BirthdayHistoryService` (historial en memoria/archivo)
-5. Retorna conteos: enviados/fallidos
+## Implicación
+
+No debe haber:
+
+- una foto diferente por lista
+- un teléfono fijo diferente por lista, salvo que se decida después como dato auxiliar
+
+Hoy la recomendación funcional correcta es:
+
+- **foto única por contacto**
+- **teléfono de oficina único por contacto**
+- **extensión única por contacto**
 
 ---
 
-## FASE 9: Gestión de Usuarios (Solo Admin)
+## Foto única del contacto
 
-### Paso 1: CRUD de Usuarios
+La foto quedó definida como un dato global.
 
-1. Crear usuarios con:
-   - Email
-   - Nombre
-   - Contraseña (hasheada con bcrypt)
-   - Rol: ADMIN o STANDARD
-   - Permisos (array JSON):
-     - `VIEW_DASHBOARD`
-     - `VIEW_CONTACTS`
-     - `VIEW_LISTS`
-     - `VIEW_CAMPAIGNS`
-     - `VIEW_EVENTS`
-     - `MANAGE_LISTS`
-     - `DELETE_LISTS`
-     - `VERIFY_MEMBERS`
+## Qué significa
 
-### Paso 2: Asignar Acceso a Listas
+- si la persona está en 5 listas, siempre se ve la misma foto
+- si alguien cambia la foto del contacto, cambia para todo el sistema
+- la foto no depende de la lista ni del evento
 
-1. El administrador otorga listas específicas a usuarios estándar vía `UserListAccess`
-2. Controla qué listas puede ver y gestionar cada usuario
-
-### Paso 3: Eliminar Usuario
-
-1. Se realiza limpieza segura:
-   - Desasigna propiedad de listas
-   - Desasigna asignaciones de invitados a eventos
-   - Reasigna campañas al admin (ID 1)
-   - Nullifica referencias en historial de contactos
-   - Elimina registros de acceso a listas del usuario
+Esto evita inconsistencias visuales y duplicación innecesaria.
 
 ---
 
-## Diagrama de Flujo de Datos
+## Salud y saneamiento de listas
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                    NAVEGADOR DEL USUARIO                        │
-│                  (React SPA - Puerto 5173)                      │
-│                                                                 │
-│  Login → Dashboard → Contactos → Listas → Campañas → Eventos   │
-│                                                                 │
-│  Almacena: Token JWT + Objeto Usuario en localStorage           │
-└──────────────────────────────┬──────────────────────────────────┘
-                               │
-                               │ HTTP/JSON + Header Authorization: Bearer <token>
-                               ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                   SERVIDOR API EXPRESS                          │
-│                    (Node.js - Puerto 5001)                      │
-│                                                                 │
-│  Middleware: CORS → JSON Parser → Auth → Rutas                 │
-│                                                                 │
-│  Rutas:                                                         │
-│  ├── /api/auth          → Autenticación                        │
-│  ├── /api/contacts      → CRUD Contactos                       │
-│  ├── /api/lists         → Gestión de Listas                    │
-│  ├── /api/campaigns     → Campañas de Email                    │
-│  ├── /api/events        → Gestión de Eventos                   │
-│  ├── /api/import        → Importación Excel/CSV                │
-│  ├── /api/users         → Gestión de Usuarios (Admin)          │
-│  ├── /api/dashboard     → Estadísticas y Recordatorios         │
-│  └── /api/birthdays     → Sistema de Cumpleaños                │
-│                                                                 │
-│  Flujo interno: Routes → Controllers → Services                │
-└──────────────────────────────┬──────────────────────────────────┘
-                               │
-                               │ Prisma ORM (Consultas tipadas)
-                               ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                    BASE DE DATOS MySQL                          │
-│                                                                 │
-│  Modelos:                                                       │
-│  ├── User              → Usuarios del sistema                  │
-│  ├── UserListAccess    → Acceso a listas                       │
-│  ├── Contact           → Contactos institucionales             │
-│  ├── ContactEmail      → Emails por contacto                   │
-│  ├── ContactPhone      → Teléfonos por contacto                │
-│  ├── List              → Listas de contactos                   │
-│  ├── ListMember        → Miembros de lista + verificación      │
-│  ├── Campaign          → Campañas de email                     │
-│  ├── CampaignTarget    → Objetivos de campaña                  │
-│  ├── Event             → Eventos                               │
-│  ├── EventGuest        → Invitados a eventos                   │
-│  └── ContactHistory    → Historial de cambios                  │
-└─────────────────────────────────────────────────────────────────┘
-                               │
-                               │ Envío de emails vía SMTP
-                               ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                    NODemailer + SMTP                            │
-│                                                                 │
-│  Proveedores soportados:                                        │
-│  ├── Gmail                                                      │
-│  ├── Outlook                                                    │
-│  ├── SendGrid                                                   │
-│  └── Cualquier servidor SMTP personalizado                      │
-│                                                                 │
-│  Modo simulación: SIMULATE_EMAIL=true → Log en consola          │
-└─────────────────────────────────────────────────────────────────┘
-```
+Cada lista necesita mantenerse vigente.
+
+El sistema contempla un flujo de saneamiento donde usuarios responsables revisan la información de sus listas.
+
+## Qué se busca al sanear
+
+- corregir datos generales del contacto
+- corregir datos auxiliares de esa lista
+- detectar si la persona sigue vigente
+- dejar la lista en mejor estado
+
+## Regla ya definida
+
+Cuando en saneamiento se edita:
+
+- un dato general: se actualiza en todas las listas
+- un dato auxiliar: solo cambia en esa lista
 
 ---
 
-## Configuración e Instalación Paso a Paso
+## Campañas y nuevo nombre funcional
 
-### Paso 1: Clonar el Repositorio
+Antes se manejaba el concepto de `campaña`.
 
-```bash
-git clone <url-del-repositorio>
-cd secturidir
-```
+Ahora, a nivel funcional con el usuario, la recomendación es hablar de:
 
-### Paso 2: Configurar Variables de Entorno
+- **Pre-evento**
+- **Evento**
 
-1. Copiar `.env.example` a `.env` en backend:
-   ```bash
-   cp backend/.env.example backend/.env
-   ```
-2. Copiar `.env.example` a `.env` en frontend:
-   ```bash
-   cp frontend/.env.example frontend/.env
-   ```
-3. Configurar en `backend/.env`:
-   - `DATABASE_URL`: Cadena de conexión MySQL
-   - `JWT_SECRET`: Clave secreta para JWT
-   - Credenciales SMTP (o dejar `SIMULATE_EMAIL=true`)
+## Por qué
 
-### Paso 3: Configurar Base de Datos
+Porque en la operación real:
 
-1. Asegurarse de tener MySQL corriendo
-2. Crear la base de datos:
-   ```bash
-   mysql -u root -e "CREATE DATABASE secturidir;"
-   ```
-3. Ejecutar migraciones de Prisma:
-   ```bash
-   cd backend
-   npx prisma migrate dev
-   ```
-4. Seed de la base de datos (crea usuario admin):
-   ```bash
-   npx prisma db seed
-   ```
+- primero se prepara una invitación
+- luego un admin la valida
+- y hasta entonces se convierte en evento formal
 
-### Paso 4: Instalar Dependencias
+Entonces:
 
-```bash
-# Backend
-cd backend
-npm install
-
-# Frontend
-cd ../frontend
-npm install
-```
-
-### Paso 5: Iniciar la Aplicación
-
-```bash
-# Terminal 1 - Backend
-cd backend
-npm run dev
-# Servidor corriendo en http://localhost:5001
-
-# Terminal 2 - Frontend
-cd frontend
-npm run dev
-# Aplicación corriendo en http://localhost:5173
-```
-
-### Paso 6: Primer Acceso
-
-1. Abrir navegador en `http://localhost:5173`
-2. Iniciar sesión con credenciales de admin (creadas en el seed)
-3. Configurar SMTP en `.env` para envío real de emails (opcional)
+- `campaña` internamente sigue existiendo a nivel técnico
+- en la experiencia del usuario se maneja como `pre-evento`
 
 ---
 
-## Resultados y Outputs del Sistema
+## Flujo correcto de Pre-evento a Evento
 
-### Directorio de Contactos
-- Base de datos completa de contactos institucionales
-- Múltiples canales de comunicación por contacto (emails, teléfonos)
-- Fotos, cargos, instituciones, fechas de cumpleaños
+## Paso 1. Creación del pre-evento
 
-### Listas Organizadas
-- Grupos segmentados de contactos
-- Monitoreo de salud con semáforo (verde/amarillo/rojo)
-- Códigos de nomenclatura automáticos
-- Ciclos de verificación de 3 meses
+Un usuario crea un pre-evento con:
 
-### Campañas de Email
-- Comunicaciones masivas con flujo de aprobación
-- Resolución de duplicados
-- Tracking de entrega (enviados/fallidos)
-- Adjuntos soportados
+- asunto
+- cuerpo del correo
+- listas invitadas y/o contactos directos
+- fecha del evento
+- adjunto opcional
 
-### Gestión de Eventos
-- Listas de invitados
-- Tracking de confirmación (pendiente/confirmado/rechazado)
-- Distribución de responsabilidades
-- Métodos de contacto registrados
+Estado inicial:
 
-### Dashboard y Reportes
-- Métricas de salud en tiempo real
-- Alertas de listas vencidas
-- Aprobaciones pendientes
-- Widget de cumpleaños del día
+- `PENDING_APPROVAL`
 
-### Emails de Cumpleaños
-- Saludos personalizados automáticos
-- Imágenes personalizadas
-- Plantillas con placeholders
+## Paso 2. Revisión de duplicados
 
-### Exportaciones
-- Reportes en Excel (XLSX)
-- Reportes en PDF
-- Filtros por lista, búsqueda, etc.
+Antes de aprobar o enviar:
 
-### Auditoría Completa
-- Modelo `ContactHistory` rastrea todos los cambios
-- Registro de: valor anterior, valor nuevo, quién cambió, cuándo
-- Trazabilidad completa de modificaciones
+- se juntan contactos de listas y contactos directos
+- se agrupan por correo normalizado
+- si una persona aparece en varias listas, no debe salir duplicada para envío
+
+## Paso 3. Resolución de duplicados
+
+Si un mismo correo aparece varias veces:
+
+- el sistema detecta excepciones
+- muestra con qué cargo o lista aparece
+- permite elegir cuál contexto usar para el envío
+
+Esto es clave para tu caso porque quieres:
+
+- un solo correo por persona
+- pero saber con qué lista o cargo saldrá invitada
+
+## Paso 4. Aprobación administrativa
+
+Si todo está correcto, el admin aprueba.
+
+Entonces:
+
+- el pre-evento cambia a `APPROVED`
+- si tiene fecha de evento, se crea el evento formal
+- se generan los invitados del evento
 
 ---
 
-## Resumen del Flujo Completo
+## Cómo se evita mandar correos duplicados
 
-```
-1. INSTALACIÓN
-   ↓
-2. CONFIGURACIÓN (env, DB, SMTP)
-   ↓
-3. ARRANQUE (Backend + Frontend)
-   ↓
-4. LOGIN (Autenticación JWT)
-   ↓
-5. GESTIÓN DE CONTACTOS (CRUD + Importación masiva)
-   ↓
-6. CREACIÓN DE LISTAS (Organización + Asignación de acceso)
-   ↓
-7. VERIFICACIÓN DE LISTAS (Ciclo de salud verde/amarillo/rojo)
-   ↓
-8. CREACIÓN DE CAMPAÑAS (Borrador → Aprobación → Envío)
-   ↓
-9. GESTIÓN DE EVENTOS (Invitados + Confirmaciones)
-   ↓
-10. MONITOREO (Dashboard + Recordatorios de salud)
-    ↓
-11. CUMPLEAÑOS (Detección + Envío de emails personalizados)
-    ↓
-12. EXPORTACIÓN (Excel/PDF de contactos, listas, campañas)
-    ↓
-13. AUDITORÍA (Historial completo de cambios en ContactHistory)
-```
+Esta parte es central.
+
+## Regla de envío
+
+Para una invitación:
+
+- si una persona está en varias listas
+- pero comparte el mismo correo principal
+
+entonces:
+
+- solo se manda un correo
+- solo se genera un invitado por evento
+- pero se puede elegir el contexto correcto de envío
+
+## Qué resuelve el sistema
+
+- deduplicación por correo
+- elección del cargo/lista que representará a esa persona en el envío
+- bloqueo de aprobación si hay duplicados sin resolver
+
+## Resultado
+
+No se envían correos duplicados al mismo destinatario para el mismo pre-evento/evento.
+
+---
+
+## Invitados del evento
+
+Cuando un pre-evento se aprueba y se convierte en evento:
+
+- se crea el `Event`
+- se crean los `EventGuest`
+
+Cada `EventGuest` representa:
+
+- un contacto invitado
+- para un evento específico
+- con su propio estado de seguimiento
+- con su QR único
+
+## Estados del invitado
+
+El sistema ya contempla estos estados:
+
+- `PENDING`
+- `CONFIRMED`
+- `DECLINED`
+- `NO_RESPONSE`
+- `CALLBACK`
+- `ATTENDED`
+
+## Datos de seguimiento del invitado
+
+Además del estado, el sistema guarda:
+
+- si ya fue contactado
+- fecha del último contacto
+- fecha de confirmación
+- fecha de rechazo
+- fecha de asistencia
+- método de confirmación
+- comentarios
+- historial de movimientos
+
+---
+
+## Distribución de invitados entre usuarios
+
+Una vez creado el evento:
+
+- se pueden distribuir invitados entre usuarios
+- cada usuario da seguimiento telefónico o por gestión directa
+
+## Qué puede hacer el usuario asignado
+
+- ver a quién le toca contactar
+- registrar comentarios
+- cambiar el estado
+- marcar si ya habló con la persona
+- dejar notas
+
+## Confirmación por teléfono
+
+Cuando un usuario llama:
+
+- puede registrar si confirmó
+- si no asistirá
+- si hay que llamar después
+- si no respondió
+
+Todo queda guardado.
+
+---
+
+## Confirmación por liga personal
+
+Además de la confirmación manual por teléfono, el invitado puede confirmar solo.
+
+## Cómo funciona
+
+En el correo de invitación va:
+
+- una liga personal
+- un QR personal del evento
+
+Desde la liga personal el invitado puede:
+
+- confirmar asistencia
+- rechazar asistencia
+
+## Regla funcional importante
+
+Si el invitado ya confirmó desde su propia liga:
+
+- en el módulo de seguimiento ya no debe aparecer como pendiente de confirmar
+- debe verse como confirmado o rechazado
+
+Así los usuarios no duplican trabajo.
+
+---
+
+## QR único por evento
+
+Cada invitado tiene un `qrToken` único por evento.
+
+Eso significa:
+
+- la misma persona puede tener distintos QR en distintos eventos
+- dentro de un mismo evento no debe compartir QR con nadie
+
+## Qué contiene funcionalmente
+
+El QR lleva a una invitación personal o sirve como token único de acceso para ese evento.
+
+---
+
+## Correo de invitación institucional
+
+El correo ya quedó planteado con lógica institucional:
+
+- saludo formal
+- nombre del evento
+- fecha y hora del evento
+- cargo e institución del invitado
+- enlace personal
+- QR
+- bloque claro para confirmar
+
+## Reglas del correo
+
+- es uno por destinatario deduplicado
+- usa el contexto resuelto de lista/cargo
+- puede incluir adjunto
+- el QR se genera internamente
+
+---
+
+## Lectura del QR el día del evento
+
+El día del evento debe existir operación ágil desde celular.
+
+## Cómo funciona
+
+- el admin define qué usuarios pueden escanear en ese evento
+- uno o varios escaneadores pueden asistir al evento
+- esos usuarios tienen acceso a la vista de escaneo
+
+## Flujo del escaneo
+
+1. el invitado llega con su QR
+2. el escaneador lo lee desde su celular
+3. el sistema muestra:
+   - nombre
+   - datos
+   - foto
+   - estado actual
+4. el escaneador valida visualmente que sí sea la persona
+5. da acceso
+6. el sistema registra fecha y hora de asistencia
+
+## Regla importante
+
+No es solo escanear y ya.
+
+Se debe ver la persona y confirmar visualmente antes de dar acceso.
+
+---
+
+## Si alguien no confirmó pero sí llegó
+
+Ya quedó definida la regla operativa:
+
+- si la persona llega
+- trae su QR
+- o se valida como invitado correcto
+
+entonces puede entrar y marcarse como `ATTENDED`.
+
+Es decir:
+
+- confirmar asistencia y asistir no son exactamente lo mismo
+- lo que manda el día del evento es el registro real de entrada
+
+---
+
+## Historial y trazabilidad
+
+El sistema ya va orientado a guardar trazabilidad de cambios importantes.
+
+## En contactos
+
+Debe quedar registrado:
+
+- quién cambió datos
+- qué cambió
+- cuándo cambió
+
+## En invitados de evento
+
+Debe quedar historial de:
+
+- contacto realizado
+- confirmación
+- rechazo
+- asistencia
+- comentarios
+- usuario que hizo el movimiento
+
+Esto ayuda para control, auditoría y seguimiento real.
+
+---
+
+## Filtros y operación del evento
+
+En la vista del evento ya se contemplan filtros funcionales para trabajar mejor:
+
+- ver todos
+- ver solo mis asignados
+- ver pendientes
+- ver confirmados
+- ver no asistirán
+- ver asistieron
+- ver sin respuesta
+- ver llamar después
+
+Esto sirve para:
+
+- seguimiento telefónico
+- operación del evento
+- exportación limpia
+
+---
+
+## Exportaciones
+
+La operación necesita poder sacar reportes rápidos.
+
+Por eso el evento y otros módulos deben permitir exportar lo filtrado en:
+
+- Excel
+- PDF
+
+Idealmente exportando solo lo que se está viendo en pantalla.
+
+---
+
+## Cumpleaños
+
+El sistema también sirve para felicitaciones de cumpleaños.
+
+## Regla clave
+
+Aunque una persona esté en varias listas, no se le debe felicitar dos veces el mismo día por duplicación del contacto.
+
+Entonces:
+
+- se detecta el cumpleaños por el contacto global
+- se deduplica por contacto/correo
+- se envía un solo mensaje por persona
+
+---
+
+## Flujo operativo completo recomendado
+
+## Fase 1. Limpiar y arrancar bien
+
+1. borrar datos de prueba
+2. crear listas reales
+3. revisar encabezados de importación
+4. confirmar reglas de deduplicación por correo
+
+## Fase 2. Cargar listas
+
+1. subir Excel de la primera lista
+2. crear contactos globales nuevos cuando no existan
+3. crear relaciones `ListMember`
+4. subir la segunda lista
+5. si una persona ya existía, reutilizar contacto global
+6. crear solo la nueva aparición en lista
+
+## Fase 3. Sanear
+
+1. usuario entra a su lista
+2. corrige datos
+3. si edita general, impacta todo
+4. si edita auxiliar, impacta solo esa lista
+
+## Fase 4. Preparar invitación
+
+1. crear pre-evento
+2. seleccionar listas y/o contactos
+3. detectar duplicados
+4. resolver con qué cargo/lista se invitará
+5. aprobar por admin
+
+## Fase 5. Convertir a evento
+
+1. crear invitados únicos
+2. generar QR único por evento
+3. distribuir invitados entre usuarios
+
+## Fase 6. Confirmaciones
+
+1. usuarios llaman o dan seguimiento
+2. registran comentarios
+3. invitado también puede confirmar desde la liga del correo
+4. el estado se actualiza sin duplicar trabajo
+
+## Fase 7. Día del evento
+
+1. admin define escaneadores
+2. escaneadores leen QR desde celular
+3. validan foto y datos
+4. dan acceso
+5. se marca asistencia real
+
+## Fase 8. Reporte final
+
+1. exportar confirmados
+2. exportar asistentes
+3. revisar no respuesta
+4. conservar historial para futuros eventos
+
+---
+
+## Recomendaciones de negocio para que el sistema se mantenga sano
+
+## 1. No crear contactos manualmente duplicados
+
+Siempre intentar buscar primero por correo principal antes de crear uno nuevo.
+
+## 2. No usar la lista como si fuera el contacto
+
+La lista es contexto.
+La persona vive en el contacto global.
+
+## 3. Cuidar el cambio de correo principal
+
+Cambiar correo principal sin control puede generar duplicados lógicos.
+
+Lo ideal es:
+
+- guardar histórico
+- mover el correo anterior como secundario
+- no crear otro contacto
+
+## 4. Mantener clara la frontera entre general y auxiliar
+
+Si algo representa a la persona, es general.
+Si algo representa su aparición en una lista, es auxiliar.
+
+## 5. Un solo QR por invitado por evento
+
+Nunca reciclar el mismo QR entre eventos.
+
+## 6. Una sola foto por contacto
+
+Eso evita inconsistencias visuales y errores de validación.
+
+---
+
+## Resumen ejecutivo
+
+SECTURIDIR debe trabajar así:
+
+- una persona = un contacto global
+- una persona puede estar en muchas listas
+- cada lista guarda contexto propio
+- editar general impacta todo
+- editar auxiliar impacta solo esa lista
+- no se envían correos duplicados
+- cada evento genera invitado único y QR único
+- la confirmación puede venir por usuario o por liga personal
+- la asistencia real se valida con escaneo QR y revisión visual
+
+Ese es el modelo correcto para que tengas control real de:
+
+- cuántos contactos únicos tienes
+- en cuántas listas aparece cada persona
+- quién confirmó
+- quién asistió
+- qué usuario dio seguimiento
+- y cómo evitar duplicados operativos en correos, listas y eventos

@@ -107,7 +107,7 @@ export default function CampaignCreate() {
             navigate('/campaigns');
         } catch (error) {
             console.error('Error creating campaign:', error);
-            alert('Error al crear la campaña');
+            alert('Error al crear el pre-evento');
         } finally {
             setSubmitting(false);
         }
@@ -123,8 +123,8 @@ export default function CampaignCreate() {
                     <ArrowLeft size={24} />
                 </button>
                 <div>
-                    <h1 className="text-2xl font-bold text-slate-800">Nueva Campaña</h1>
-                    <p className="text-slate-500">Redacta tu mensaje y selecciona los destinatarios</p>
+                    <h1 className="text-2xl font-bold text-slate-800">Nuevo Pre-evento</h1>
+                    <p className="text-slate-500">Define la solicitud, destinatarios y propuesta del evento</p>
                 </div>
             </div>
 
@@ -137,13 +137,13 @@ export default function CampaignCreate() {
                     </h2>
 
                     <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-1">Asunto / Nombre del Evento</label>
+                        <label className="block text-sm font-medium text-slate-700 mb-1">Asunto / Nombre del Pre-evento</label>
                         <input
                             type="text"
                             value={subject}
                             onChange={(e) => setSubject(e.target.value)}
                             className="w-full box-border px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none transition-all"
-                            placeholder="Ej: Invitación al Evento Anual de Turismo"
+                            placeholder="Ej: Pre-evento para Encuentro Anual de Turismo"
                             required
                         />
                     </div>
@@ -160,7 +160,7 @@ export default function CampaignCreate() {
                             className="w-full md:w-1/2 box-border px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
                         />
                         <p className="text-xs text-slate-400 mt-1">
-                            Si colocas una fecha, al aprobarse esta campaña se creará automáticamente un <strong>Evento</strong> en el calendario.
+                            Si colocas una fecha, al aprobarse este pre-evento se creará automáticamente un <strong>Evento</strong>.
                         </p>
                     </div>
 
@@ -171,7 +171,7 @@ export default function CampaignCreate() {
                             onChange={(e) => setBody(e.target.value)}
                             rows={10}
                             className="w-full box-border px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none transition-all resize-none font-sans"
-                            placeholder="Escribe aquí el contenido de tu correo..."
+                            placeholder="Escribe aquí la propuesta o mensaje base del pre-evento..."
                             required
                         />
                     </div>
@@ -328,5 +328,4 @@ export default function CampaignCreate() {
         </div>
     );
 }
-
 

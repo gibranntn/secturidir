@@ -21,7 +21,6 @@ type ContactChannelsEditorProps = {
 
 const PHONE_TYPES = [
     { value: 'CELULAR', label: 'Celular' },
-    { value: 'OFICINA', label: 'Oficina' },
     { value: 'WHATSAPP', label: 'WhatsApp' },
     { value: 'CASA', label: 'Casa' },
     { value: 'OTRO', label: 'Otro' }
@@ -69,14 +68,13 @@ export const buildInitialEmails = (contact?: {
 
 export const buildInitialPhones = (contact?: {
     celular?: string | null;
-    telefonoOficina?: string | null;
     contactPhones?: Array<{ number: string; type?: string | null; isPrimary?: boolean | null }>;
 }) => {
     const fromRelations = (contact?.contactPhones || []).map((item) => ({
         number: item.number || '',
         type: item.type || 'OTRO',
         isPrimary: Boolean(item.isPrimary)
-    })).filter((item) => item.number.trim());
+    })).filter((item) => item.number.trim() && item.type !== 'OFICINA');
 
     if (fromRelations.length > 0) {
         const hasPrimary = fromRelations.some((item) => item.isPrimary);
@@ -89,9 +87,6 @@ export const buildInitialPhones = (contact?: {
     const phones: EditableContactPhone[] = [];
     if (contact?.celular) {
         phones.push({ number: contact.celular, type: 'CELULAR', isPrimary: true });
-    }
-    if (contact?.telefonoOficina) {
-        phones.push({ number: contact.telefonoOficina, type: 'OFICINA', isPrimary: phones.length === 0 });
     }
 
     return phones.length > 0 ? phones : [emptyPhone(true)];
@@ -202,7 +197,7 @@ export default function ContactChannelsEditor({ emails, phones, onEmailsChange, 
             <section className="rounded-2xl border border-slate-200 p-6 bg-slate-50/40 space-y-5">
                 <div className="flex items-center justify-between gap-3">
                     <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-2">
-                        <Phone size={13} /> Teléfonos y Celulares
+                        <Phone size={13} /> Celulares y Otros Móviles
                     </h3>
                     <button type="button" onClick={addPhone} className="text-xs font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1">
                         <Plus size={14} /> Agregar número

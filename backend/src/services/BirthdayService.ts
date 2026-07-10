@@ -10,6 +10,7 @@ type BirthdayContact = {
     email: string;
     institucion: string | null;
     cumpleanos: Date;
+    photoUrl: string | null;
 };
 
 export class BirthdayService {
@@ -50,7 +51,8 @@ export class BirthdayService {
                 segundoApellido: contact.segundoApellido,
                 email: normalizedEmail,
                 institucion: contact.institucion,
-                cumpleanos: contact.cumpleanos
+                cumpleanos: contact.cumpleanos,
+                photoUrl: contact.photoUrl
             });
         }
 

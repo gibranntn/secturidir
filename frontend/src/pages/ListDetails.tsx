@@ -15,6 +15,10 @@ interface ListMember {
     listId: number;
     customHierarchy?: number;
     cargo?: string;
+    institucion?: string;
+    municipio?: string;
+    estado?: string;
+    periodo?: string;
     lastVerified?: string;
     lastComment?: string;
     contact: {
@@ -27,14 +31,25 @@ interface ListMember {
         email: string;
         celular: string;
         telefonoOficina?: string;
+        extensionOficina?: string;
         rubro?: string;
         titulo?: string;
         cumpleanos?: string;
         asistente?: string;
+        asistenteTitulo?: string;
+        asistenteCargo?: string;
         emailAsistente?: string;
+        telefonoAsistente?: string;
+        secretarioTitulo?: string;
+        secretarioNombre?: string;
+        secretarioCargo?: string;
+        secretarioEmail?: string;
+        secretarioTelefono?: string;
         municipio?: string;
         estado?: string;
         periodo?: string;
+        fechaInicioPeriodo?: string;
+        fechaFinPeriodo?: string;
         contactEmails?: Array<{ email: string; label?: string; isPrimary?: boolean }>;
         contactPhones?: Array<{ number: string; type?: string; isPrimary?: boolean }>;
     };
@@ -288,12 +303,12 @@ export default function ListDetails() {
         }
     };
 
-    const handleVerifyMember = async (lastComment: string, contactData: any, listMemberCargo?: string) => {
+    const handleVerifyMember = async (lastComment: string, contactData: any, listMemberData: any) => {
         if (!verifyingMember) return;
         try {
             await request(`/lists/${id}/members/${verifyingMember.contactId}/verify`, {
                 method: 'POST',
-                body: JSON.stringify({ lastComment, contactData, listMemberCargo })
+                body: JSON.stringify({ lastComment, contactData, listMemberData })
             });
             setShowEditModal(false);
             setVerifyingMember(null);
@@ -752,7 +767,14 @@ export default function ListDetails() {
                     }}
                     contact={verifyingMember.contact as any}
                     listId={parseInt(id!)}
-                    listCargo={verifyingMember.cargo}
+                    listMemberData={{
+                        cargo: verifyingMember.cargo,
+                        institucion: verifyingMember.institucion,
+                        municipio: verifyingMember.municipio,
+                        estado: verifyingMember.estado,
+                        periodo: verifyingMember.periodo
+                    }}
+                    allowPhotoEdit={false}
                     onSave={handleVerifyMember}
                 />
             )}

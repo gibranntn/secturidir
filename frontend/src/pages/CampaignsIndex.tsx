@@ -58,7 +58,7 @@ export default function CampaignsIndex() {
             await request(`/campaigns/${itemToDelete.id}`, { method: 'DELETE' });
             fetchCampaigns();
         } catch (error) {
-            alert('Error al eliminar la campaña');
+            alert('Error al eliminar el pre-evento');
         }
     };
 
@@ -85,7 +85,7 @@ export default function CampaignsIndex() {
                     c.status === 'APPROVED' ? 'Aprobada' : 'Enviada',
             Fecha_Creación: format(new Date(c.createdAt), 'dd MMM yyyy HH:mm', { locale: es })
         }));
-        exportToExcel(data, `Campañas_${new Date().toISOString().split('T')[0]}`);
+        exportToExcel(data, `Pre_eventos_${new Date().toISOString().split('T')[0]}`);
     };
 
     const handleExportPDF = () => {
@@ -97,7 +97,7 @@ export default function CampaignsIndex() {
                     c.status === 'APPROVED' ? 'Aprobada' : 'Enviada',
             format(new Date(c.createdAt), 'dd MMM yyyy HH:mm', { locale: es })
         ]);
-        exportToPDF('Registro de Campañas', headers, data, `Campañas_${new Date().toISOString().split('T')[0]}`);
+        exportToPDF('Registro de Pre-eventos', headers, data, `Pre_eventos_${new Date().toISOString().split('T')[0]}`);
     };
 
     return (
@@ -106,14 +106,14 @@ export default function CampaignsIndex() {
                 isOpen={deleteModalOpen}
                 onClose={() => setDeleteModalOpen(false)}
                 onConfirm={confirmDelete}
-                title="¿Eliminar Campaña?"
-                message="Esta acción no se puede deshacer. Se eliminará la campaña y sus registros de envío."
+                title="¿Eliminar Pre-evento?"
+                message="Esta acción no se puede deshacer. Se eliminará el pre-evento y sus registros asociados."
                 itemName={itemToDelete?.subject}
             />
             <div className="flex justify-between items-center">
                 <div>
-                    <h1 className="text-2xl font-bold text-slate-800 gradient-text">Campañas de Correo</h1>
-                    <p className="text-slate-500">Gestiona y envía comunicados a tus listas de contactos</p>
+                    <h1 className="text-2xl font-bold text-slate-800 gradient-text">Pre-eventos</h1>
+                    <p className="text-slate-500">Prepara solicitudes de evento, destinatarios y validación previa</p>
                 </div>
                 <div className="flex gap-3">
                     <button
@@ -135,7 +135,7 @@ export default function CampaignsIndex() {
                         className="btn-3d btn-3d-primary"
                     >
                         <Plus size={20} />
-                        Nueva Campaña
+                        Nuevo Pre-evento
                     </button>
                 </div>
             </div>
@@ -146,7 +146,7 @@ export default function CampaignsIndex() {
                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-blue-500" size={20} />
                     <input
                         type="text"
-                        placeholder="Buscar campañas por asunto..."
+                        placeholder="Buscar pre-eventos por asunto..."
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                         className="w-full box-border pl-12 pr-4 py-3.5 bg-slate-50 border-2 border-slate-100 rounded-xl focus:ring-0 focus:border-blue-500 focus:bg-white outline-none transition-all font-medium text-slate-700 hover:border-slate-200"
@@ -157,10 +157,10 @@ export default function CampaignsIndex() {
             {/* List */}
             <div className="space-y-4">
                 {loading ? (
-                    <div className="p-12 text-center text-slate-500">Cargando campañas...</div>
+                    <div className="p-12 text-center text-slate-500">Cargando pre-eventos...</div>
                 ) : campaigns.length === 0 ? (
                     <div className="p-12 text-center text-slate-500 bg-slate-50 m-4 rounded-xl border border-dashed border-slate-300">
-                        No hay campañas creadas aún.
+                        No hay pre-eventos creados aún.
                     </div>
                 ) : (
                     <table className="w-full text-left border-collapse">

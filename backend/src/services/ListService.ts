@@ -140,7 +140,23 @@ export class ListService {
         });
     }
 
-    async verifyMember(listId: number, contactId: number, lastComment: string, contactData?: Partial<Prisma.ContactUpdateInput>, listMemberCargo?: string, userId?: number, userRole?: string) {
+    async verifyMember(
+        listId: number,
+        contactId: number,
+        lastComment: string,
+        contactData?: Partial<Prisma.ContactUpdateInput>,
+        listMemberData?: {
+            cargo?: string;
+            institucion?: string;
+            municipio?: string;
+            estado?: string;
+            periodo?: string;
+            fechaInicio?: string | Date | null;
+            fechaTermino?: string | Date | null;
+        },
+        userId?: number,
+        userRole?: string
+    ) {
         await this.assertListAccess(listId, userId, userRole);
         const now = new Date();
 
@@ -150,7 +166,10 @@ export class ListService {
                 const historyEntries: Prisma.ContactHistoryCreateManyInput[] = [];
                 const fieldsToTrack = [
                     'nombres', 'primerApellido', 'segundoApellido', 'cargo',
-                    'institucion', 'email', 'celular', 'telefonoOficina'
+                    'institucion', 'email', 'celular', 'telefonoOficina',
+                    'asistente', 'asistenteTitulo', 'asistenteCargo', 'emailAsistente', 'telefonoAsistente',
+                    'secretarioTitulo', 'secretarioNombre', 'secretarioCargo', 'secretarioEmail', 'secretarioTelefono',
+                    'fechaInicioPeriodo', 'fechaFinPeriodo'
                 ];
 
                 for (const field of fieldsToTrack) {
@@ -186,7 +205,17 @@ export class ListService {
             data: {
                 lastVerified: now,
                 lastComment,
-                ...(listMemberCargo !== undefined && { cargo: listMemberCargo })
+                ...(listMemberData?.cargo !== undefined && { cargo: listMemberData.cargo || null }),
+                ...(listMemberData?.institucion !== undefined && { institucion: listMemberData.institucion || null }),
+                ...(listMemberData?.municipio !== undefined && { municipio: listMemberData.municipio || null }),
+                ...(listMemberData?.estado !== undefined && { estado: listMemberData.estado || null }),
+                ...(listMemberData?.periodo !== undefined && { periodo: listMemberData.periodo || null }),
+                ...(listMemberData?.fechaInicio !== undefined && {
+                    fechaInicio: listMemberData.fechaInicio ? new Date(listMemberData.fechaInicio) : null
+                }),
+                ...(listMemberData?.fechaTermino !== undefined && {
+                    fechaTermino: listMemberData.fechaTermino ? new Date(listMemberData.fechaTermino) : null
+                })
             }
         });
 

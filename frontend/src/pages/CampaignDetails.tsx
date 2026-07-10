@@ -90,7 +90,7 @@ export default function CampaignDetails() {
     }));
 
     const handleSend = async () => {
-        if (!confirm('¿Estás seguro de enviar esta campaña?')) return;
+        if (!confirm('¿Estás seguro de enviar este pre-evento?')) return;
         setProcessing(true);
         try {
             await request(`/campaigns/${id}/status`, {
@@ -98,17 +98,17 @@ export default function CampaignDetails() {
                 body: JSON.stringify({ status: 'SENT', recipientOverrides: buildOverridePayload() })
             });
             setCampaign((prev) => prev ? { ...prev, status: 'SENT' } : null);
-            alert('Campaña enviada correctamente.');
+            alert('Pre-evento enviado correctamente.');
         } catch (error) {
             console.error('Error sending campaign:', error);
-            alert(error instanceof Error ? error.message : 'Error al enviar la campaña');
+            alert(error instanceof Error ? error.message : 'Error al enviar el pre-evento');
         } finally {
             setProcessing(false);
         }
     };
 
     const handleApprove = async () => {
-        if (!confirm('¿Estás seguro de aprobar esta campaña? Si tiene fecha de evento, se creará automáticamente.')) return;
+        if (!confirm('¿Estás seguro de aprobar este pre-evento? Si tiene fecha de evento, se creará automáticamente.')) return;
         setProcessing(true);
         try {
             await request(`/campaigns/${id}/approve`, {
@@ -116,10 +116,10 @@ export default function CampaignDetails() {
                 body: JSON.stringify({ recipientOverrides: buildOverridePayload() })
             });
             setCampaign((prev) => prev ? { ...prev, status: 'APPROVED' } : null);
-            alert('Campaña aprobada correctamente.');
+            alert('Pre-evento aprobado correctamente.');
         } catch (error) {
             console.error('Error approving campaign:', error);
-            alert(error instanceof Error ? error.message : 'Error al aprobar la campaña');
+            alert(error instanceof Error ? error.message : 'Error al aprobar el pre-evento');
         } finally {
             setProcessing(false);
         }
@@ -166,7 +166,7 @@ export default function CampaignDetails() {
     ];
 
     if (loading) return <div className="p-8 text-center text-slate-500">Cargando detalles...</div>;
-    if (!campaign) return <div className="p-8 text-center text-red-500">Campaña no encontrada</div>;
+    if (!campaign) return <div className="p-8 text-center text-red-500">Pre-evento no encontrado</div>;
 
     const getStatusColor = (status: string) => {
         switch (status) {
@@ -347,7 +347,7 @@ export default function CampaignDetails() {
                             </div>
                         ) : (
                             <div className="p-6 text-sm text-slate-600">
-                                No se encontraron correos duplicados en esta campaña.
+                                No se encontraron correos duplicados en este pre-evento.
                             </div>
                         )}
                     </div>

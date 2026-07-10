@@ -4,8 +4,9 @@ import { Plus, Search, Edit2, Trash2, Mail, Phone, Building, Upload, X, FileText
 import { exportToExcel, exportToPDF } from '../utils/exportUtils';
 import { motion, AnimatePresence } from 'framer-motion';
 import DeleteModal from '../components/DeleteModal';
-import ContactChannelsEditor, { buildInitialEmails, buildInitialPhones } from '../components/ContactChannelsEditor';
+import { buildInitialEmails, buildInitialPhones } from '../components/ContactChannelsEditor';
 import type { EditableContactEmail, EditableContactPhone } from '../components/ContactChannelsEditor';
+import ContactEditModal from '../components/ContactEditModal';
 import ImportTemplateGuide from '../components/ImportTemplateGuide';
 import ImportColumnMapper from '../components/ImportColumnMapper';
 import { getRemainingMissingColumns, hasAnyColumnMapping, prevalidateImportFile } from '../utils/importTemplateValidation';
@@ -25,11 +26,22 @@ interface Contact {
     titulo?: string;
     cumpleanos?: string;
     asistente?: string;
+    asistenteTitulo?: string;
+    asistenteCargo?: string;
     emailAsistente?: string;
+    telefonoAsistente?: string;
+    secretarioTitulo?: string;
+    secretarioNombre?: string;
+    secretarioCargo?: string;
+    secretarioEmail?: string;
+    secretarioTelefono?: string;
     municipio?: string;
     estado?: string;
     periodo?: string;
+    fechaInicioPeriodo?: string;
+    fechaFinPeriodo?: string;
     telefonoOficina?: string;
+    extensionOficina?: string;
     contactEmails?: Array<{ email: string; label?: string; isPrimary?: boolean }>;
     contactPhones?: Array<{ number: string; type?: string; isPrimary?: boolean }>;
 }
@@ -53,14 +65,12 @@ export default function ContactsIndex() {
     // Edit State
     const [editingContact, setEditingContact] = useState<Contact | null>(null);
     const [showEditModal, setShowEditModal] = useState(false);
-    const [editForm, setEditForm] = useState<Partial<Contact>>({});
     const [editPhoto, setEditPhoto] = useState<File | null>(null);
     const [editContactEmails, setEditContactEmails] = useState<EditableContactEmail[]>(buildInitialEmails());
     const [editContactPhones, setEditContactPhones] = useState<EditableContactPhone[]>(buildInitialPhones());
 
     // Create State
     const [showCreateModal, setShowCreateModal] = useState(false);
-    const [createForm, setCreateForm] = useState<Partial<Contact>>({});
     const [createPhoto, setCreatePhoto] = useState<File | null>(null);
     const [createContactEmails, setCreateContactEmails] = useState<EditableContactEmail[]>(buildInitialEmails());
     const [createContactPhones, setCreateContactPhones] = useState<EditableContactPhone[]>(buildInitialPhones());
@@ -179,39 +189,59 @@ export default function ContactsIndex() {
 
     const handleEditClick = (contact: Contact) => {
         setEditingContact(contact);
-        setEditForm(contact);
         setEditContactEmails(buildInitialEmails(contact));
         setEditContactPhones(buildInitialPhones(contact));
         setShowEditModal(true);
     };
 
-    const handleUpdateContact = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!editingContact) return;
-
+    const buildContactPayload = (
+        sourceForm: Partial<Contact>,
+        sourceEmails: EditableContactEmail[],
+        sourcePhones: EditableContactPhone[],
+        sourcePhoto: File | null
+    ) => {
         const formData = new FormData();
-        formData.append('nombres', editForm.nombres || '');
-        formData.append('primerApellido', editForm.primerApellido || '');
-        formData.append('segundoApellido', editForm.segundoApellido || '');
-        formData.append('cargo', editForm.cargo || '');
-        formData.append('institucion', editForm.institucion || '');
-        formData.append('email', editContactEmails.find(item => item.isPrimary)?.email || '');
-        formData.append('celular', editContactPhones.find(item => item.type === 'CELULAR')?.number || editContactPhones.find(item => item.isPrimary)?.number || '');
-        formData.append('telefonoOficina', editContactPhones.find(item => item.type === 'OFICINA')?.number || '');
-        formData.append('rubro', editForm.rubro || '');
-        formData.append('titulo', editForm.titulo || '');
-        formData.append('cumpleanos', editForm.cumpleanos || '');
-        formData.append('asistente', editForm.asistente || '');
-        formData.append('emailAsistente', editForm.emailAsistente || '');
-        formData.append('municipio', editForm.municipio || '');
-        formData.append('estado', editForm.estado || '');
-        formData.append('periodo', editForm.periodo || '');
-        formData.append('contactEmails', JSON.stringify(editContactEmails));
-        formData.append('contactPhones', JSON.stringify(editContactPhones));
+        formData.append('nombres', sourceForm.nombres || '');
+        formData.append('primerApellido', sourceForm.primerApellido || '');
+        formData.append('segundoApellido', sourceForm.segundoApellido || '');
+        formData.append('cargo', sourceForm.cargo || '');
+        formData.append('institucion', sourceForm.institucion || '');
+        formData.append('email', sourceEmails.find(item => item.isPrimary)?.email || '');
+        formData.append('celular', sourcePhones.find(item => item.type === 'CELULAR')?.number || sourcePhones.find(item => item.isPrimary)?.number || '');
+        formData.append('telefonoOficina', sourceForm.telefonoOficina || '');
+        formData.append('extensionOficina', sourceForm.extensionOficina || '');
+        formData.append('rubro', sourceForm.rubro || '');
+        formData.append('titulo', sourceForm.titulo || '');
+        formData.append('cumpleanos', sourceForm.cumpleanos || '');
+        formData.append('asistente', sourceForm.asistente || '');
+        formData.append('asistenteTitulo', sourceForm.asistenteTitulo || '');
+        formData.append('asistenteCargo', sourceForm.asistenteCargo || '');
+        formData.append('emailAsistente', sourceForm.emailAsistente || '');
+        formData.append('telefonoAsistente', sourceForm.telefonoAsistente || '');
+        formData.append('secretarioTitulo', sourceForm.secretarioTitulo || '');
+        formData.append('secretarioNombre', sourceForm.secretarioNombre || '');
+        formData.append('secretarioCargo', sourceForm.secretarioCargo || '');
+        formData.append('secretarioEmail', sourceForm.secretarioEmail || '');
+        formData.append('secretarioTelefono', sourceForm.secretarioTelefono || '');
+        formData.append('municipio', sourceForm.municipio || '');
+        formData.append('estado', sourceForm.estado || '');
+        formData.append('fechaInicioPeriodo', sourceForm.fechaInicioPeriodo || '');
+        formData.append('fechaFinPeriodo', sourceForm.fechaFinPeriodo || '');
+        formData.append('contactEmails', JSON.stringify(sourceEmails));
+        formData.append('contactPhones', JSON.stringify(sourcePhones));
 
-        if (editPhoto) {
-            formData.append('photo', editPhoto);
+        if (sourcePhoto) {
+            formData.append('photo', sourcePhoto);
         }
+
+        return formData;
+    };
+
+    const handleUpdateContactData = async (updatedData: Partial<Contact>) => {
+        if (!editingContact) return;
+        const updatedEmails = Array.isArray(updatedData.contactEmails) ? updatedData.contactEmails as EditableContactEmail[] : editContactEmails;
+        const updatedPhones = Array.isArray(updatedData.contactPhones) ? updatedData.contactPhones as EditableContactPhone[] : editContactPhones;
+        const formData = buildContactPayload(updatedData, updatedEmails, updatedPhones, editPhoto);
 
         try {
             await request(`/contacts/${editingContact.id}`, {
@@ -231,36 +261,12 @@ export default function ContactsIndex() {
     };
 
     const [creating, setCreating] = useState(false);
-    const [createError, setCreateError] = useState<string | null>(null);
-
-    const handleCreateContact = async (e: React.FormEvent) => {
-        e.preventDefault();
+    const handleCreateContactData = async (updatedData: Partial<Contact>) => {
         setCreating(true);
-        setCreateError(null);
 
-        const formData = new FormData();
-        formData.append('nombres', createForm.nombres || '');
-        formData.append('primerApellido', createForm.primerApellido || '');
-        formData.append('segundoApellido', createForm.segundoApellido || '');
-        formData.append('cargo', createForm.cargo || '');
-        formData.append('institucion', createForm.institucion || '');
-        formData.append('email', createContactEmails.find(item => item.isPrimary)?.email || '');
-        formData.append('celular', createContactPhones.find(item => item.type === 'CELULAR')?.number || createContactPhones.find(item => item.isPrimary)?.number || '');
-        formData.append('telefonoOficina', createContactPhones.find(item => item.type === 'OFICINA')?.number || '');
-        formData.append('rubro', createForm.rubro || '');
-        formData.append('titulo', createForm.titulo || '');
-        formData.append('cumpleanos', createForm.cumpleanos || '');
-        formData.append('asistente', createForm.asistente || '');
-        formData.append('emailAsistente', createForm.emailAsistente || '');
-        formData.append('municipio', createForm.municipio || '');
-        formData.append('estado', createForm.estado || '');
-        formData.append('periodo', createForm.periodo || '');
-        formData.append('contactEmails', JSON.stringify(createContactEmails));
-        formData.append('contactPhones', JSON.stringify(createContactPhones));
-
-        if (createPhoto) {
-            formData.append('photo', createPhoto);
-        }
+        const updatedEmails = Array.isArray(updatedData.contactEmails) ? updatedData.contactEmails as EditableContactEmail[] : createContactEmails;
+        const updatedPhones = Array.isArray(updatedData.contactPhones) ? updatedData.contactPhones as EditableContactPhone[] : createContactPhones;
+        const formData = buildContactPayload(updatedData, updatedEmails, updatedPhones, createPhoto);
 
         try {
             await request('/contacts', {
@@ -268,14 +274,13 @@ export default function ContactsIndex() {
                 body: formData,
             });
             setShowCreateModal(false);
-            setCreateForm({});
             setCreatePhoto(null);
             setCreateContactEmails(buildInitialEmails());
             setCreateContactPhones(buildInitialPhones());
             fetchContacts();
         } catch (error) {
             console.error('Error creating contact:', error);
-            setCreateError(error instanceof Error ? error.message : 'Error al crear el contacto. Verifique los datos.');
+            alert(error instanceof Error ? error.message : 'Error al crear el contacto. Verifique los datos.');
         } finally {
             setCreating(false);
         }
@@ -359,7 +364,7 @@ export default function ContactsIndex() {
                 onClose={() => setDeleteModalOpen(false)}
                 onConfirm={confirmDelete}
                 title="¿Eliminar Contacto?"
-                message="Esta acción no se puede deshacer. El contacto será eliminado de todas las listas, eventos y campañas."
+                message="Esta acción no se puede deshacer. El contacto será eliminado de todas las listas, eventos y pre-eventos."
                 itemName={itemToDelete?.name}
             />
             <div className="flex justify-between items-center">
@@ -400,9 +405,7 @@ export default function ContactsIndex() {
                     </button>
                     <button
                         onClick={() => {
-                            setCreateForm({});
                             setCreatePhoto(null);
-                            setCreateError(null);
                             setCreateContactEmails(buildInitialEmails());
                             setCreateContactPhones(buildInitialPhones());
                             setShowCreateModal(true);
@@ -739,247 +742,25 @@ export default function ContactsIndex() {
                 )}
             </AnimatePresence>
 
-            {/* Edit Modal */}
-            <AnimatePresence>
-                {showEditModal && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-                        <motion.div
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                            onClick={() => setShowEditModal(false)}
-                            className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
-                        />
-                        <motion.div
-                            initial={{ scale: 0.95, opacity: 0 }}
-                            animate={{ scale: 1, opacity: 1 }}
-                            exit={{ scale: 0.95, opacity: 0 }}
-                            className="bg-white rounded-2xl shadow-xl w-full max-w-2xl relative z-10 overflow-hidden flex flex-col max-h-[90vh]"
-                        >
-                            <div className="p-6 border-b border-slate-100 flex justify-between items-center">
-                                <h2 className="text-xl font-bold text-slate-800">Editar Contacto</h2>
-                                <button onClick={() => setShowEditModal(false)} className="text-slate-400 hover:text-slate-600">
-                                    <X size={24} />
-                                </button>
-                            </div>
-
-                            <form onSubmit={handleUpdateContact} className="flex-1 overflow-y-auto p-6 space-y-4">
-                                <div className="flex justify-center mb-4">
-                                    <div className="relative w-24 h-24 rounded-full bg-slate-100 border-2 border-slate-200 overflow-hidden group cursor-pointer">
-                                        {editPhoto ? (
-                                            <img src={URL.createObjectURL(editPhoto)} className="w-full h-full object-cover" />
-                                        ) : editForm.photoUrl ? (
-                                            <img src={`${BASE_URL}${editForm.photoUrl}`} className="w-full h-full object-cover" />
-                                        ) : (
-                                            <div className="w-full h-full flex items-center justify-center text-slate-400">
-                                                <Upload size={24} />
-                                            </div>
-                                        )}
-                                        <input
-                                            type="file"
-                                            accept="image/*"
-                                            onChange={(e) => setEditPhoto(e.target.files?.[0] || null)}
-                                            className="absolute inset-0 opacity-0 cursor-pointer"
-                                        />
-                                        <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-white text-xs">
-                                            Cambiar Foto
-                                        </div>
-                                    </div>
-                                </div>
-                                <div className="grid grid-cols-3 gap-4">
-                                    <div className="col-span-1">
-                                        <label className="block text-sm font-medium text-slate-700 mb-1">Título</label>
-                                        <input
-                                            type="text"
-                                            value={editForm.titulo || ''}
-                                            onChange={e => setEditForm({ ...editForm, titulo: e.target.value })}
-                                            className="w-full box-border px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                            placeholder="Dr./Lic."
-                                        />
-                                    </div>
-                                    <div className="col-span-2">
-                                        <label className="block text-sm font-medium text-slate-700 mb-1">Nombre(s)</label>
-                                        <input
-                                            type="text"
-                                            value={editForm.nombres || ''}
-                                            onChange={e => setEditForm({ ...editForm, nombres: e.target.value })}
-                                            className="w-full box-border px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                        />
-                                    </div>
-                                </div>
-
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div>
-                                        <label className="block text-sm font-medium text-slate-700 mb-1">Primer Apellido</label>
-                                        <input
-                                            type="text"
-                                            value={editForm.primerApellido || ''}
-                                            onChange={e => setEditForm({ ...editForm, primerApellido: e.target.value })}
-                                            className="w-full box-border px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-sm font-medium text-slate-700 mb-1">Segundo Apellido</label>
-                                        <input
-                                            type="text"
-                                            value={editForm.segundoApellido || ''}
-                                            onChange={e => setEditForm({ ...editForm, segundoApellido: e.target.value })}
-                                            className="w-full box-border px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                        />
-                                    </div>
-                                </div>
-
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div>
-                                        <label className="block text-sm font-medium text-slate-700 mb-1">Cargo</label>
-                                        <input
-                                            type="text"
-                                            value={editForm.cargo || ''}
-                                            onChange={e => setEditForm({ ...editForm, cargo: e.target.value })}
-                                            className="w-full box-border px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-sm font-medium text-slate-700 mb-1">Institución</label>
-                                        <input
-                                            type="text"
-                                            value={editForm.institucion || ''}
-                                            onChange={e => setEditForm({ ...editForm, institucion: e.target.value })}
-                                            className="w-full box-border px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                        />
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <label className="block text-sm font-medium text-slate-700 mb-1">Rubro / Categoría</label>
-                                    <input
-                                        type="text"
-                                        value={editForm.rubro || ''}
-                                        onChange={e => setEditForm({ ...editForm, rubro: e.target.value })}
-                                        className="w-full box-border px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                    />
-                                </div>
-
-                                <ContactChannelsEditor
-                                    emails={editContactEmails}
-                                    phones={editContactPhones}
-                                    onEmailsChange={setEditContactEmails}
-                                    onPhonesChange={setEditContactPhones}
-                                />
-
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div>
-                                        <label className="block text-sm font-medium text-slate-700 mb-1">Cumpleaños</label>
-                                        <div className="grid grid-cols-2 gap-2">
-                                            <select
-                                                value={editForm.cumpleanos ? new Date(editForm.cumpleanos).getUTCDate() : ''}
-                                                onChange={(e) => {
-                                                    const day = parseInt(e.target.value);
-                                                    const currentDate = editForm.cumpleanos ? new Date(editForm.cumpleanos) : new Date(2000, 0, 1);
-                                                    currentDate.setUTCFullYear(2000);
-                                                    currentDate.setUTCDate(day);
-                                                    setEditForm({ ...editForm, cumpleanos: currentDate.toISOString() });
-                                                }}
-                                                className="w-full box-border px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                            >
-                                                <option value="">Día</option>
-                                                {Array.from({ length: 31 }, (_, i) => i + 1).map(d => (
-                                                    <option key={d} value={d}>{d}</option>
-                                                ))}
-                                            </select>
-                                            <select
-                                                value={editForm.cumpleanos ? new Date(editForm.cumpleanos).getUTCMonth() : ''}
-                                                onChange={(e) => {
-                                                    const month = parseInt(e.target.value);
-                                                    const currentDate = editForm.cumpleanos ? new Date(editForm.cumpleanos) : new Date(2000, 0, 1);
-                                                    currentDate.setUTCFullYear(2000);
-                                                    currentDate.setUTCMonth(month);
-                                                    setEditForm({ ...editForm, cumpleanos: currentDate.toISOString() });
-                                                }}
-                                                className="w-full box-border px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                            >
-                                                <option value="">Mes</option>
-                                                {['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'].map((m, i) => (
-                                                    <option key={i} value={i}>{m}</option>
-                                                ))}
-                                            </select>
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <label className="block text-sm font-medium text-slate-700 mb-1">Periodo</label>
-                                        <input
-                                            type="text"
-                                            value={editForm.periodo || ''}
-                                            onChange={e => setEditForm({ ...editForm, periodo: e.target.value })}
-                                            className="w-full box-border px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                        />
-                                    </div>
-                                </div>
-
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div>
-                                        <label className="block text-sm font-medium text-slate-700 mb-1">Municipio</label>
-                                        <input
-                                            type="text"
-                                            value={editForm.municipio || ''}
-                                            onChange={e => setEditForm({ ...editForm, municipio: e.target.value })}
-                                            className="w-full box-border px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-sm font-medium text-slate-700 mb-1">Estado</label>
-                                        <input
-                                            type="text"
-                                            value={editForm.estado || ''}
-                                            onChange={e => setEditForm({ ...editForm, estado: e.target.value })}
-                                            className="w-full box-border px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                        />
-                                    </div>
-                                </div>
-
-                                <div className="border-t border-slate-100 pt-4 mt-2">
-                                    <h3 className="text-sm font-bold text-slate-800 mb-3">Datos del Asistente</h3>
-                                    <div className="grid grid-cols-2 gap-4">
-                                        <div>
-                                            <label className="block text-sm font-medium text-slate-700 mb-1">Nombre Asistente</label>
-                                            <input
-                                                type="text"
-                                                value={editForm.asistente || ''}
-                                                onChange={e => setEditForm({ ...editForm, asistente: e.target.value })}
-                                                className="w-full box-border px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                            />
-                                        </div>
-                                        <div>
-                                            <label className="block text-sm font-medium text-slate-700 mb-1">Email Asistente</label>
-                                            <input
-                                                type="email"
-                                                value={editForm.emailAsistente || ''}
-                                                onChange={e => setEditForm({ ...editForm, emailAsistente: e.target.value })}
-                                                className="w-full box-border px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                            />
-                                        </div>
-                                    </div>
-                                </div>
-                            </form>
-
-                            <div className="p-6 border-t border-slate-100 bg-slate-50 flex justify-end gap-3">
-                                <button
-                                    onClick={() => setShowEditModal(false)}
-                                    className="px-4 py-2 text-slate-600 hover:bg-slate-200 rounded-lg transition-colors"
-                                >
-                                    Cancelar
-                                </button>
-                                <button
-                                    onClick={handleUpdateContact}
-                                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors"
-                                >
-                                    Guardar Cambios
-                                </button>
-                            </div>
-                        </motion.div>
-                    </div>
-                )}
-            </AnimatePresence>
+            {showEditModal && editingContact && (
+                <ContactEditModal
+                    isOpen={showEditModal}
+                    onClose={() => {
+                        setShowEditModal(false);
+                        setEditingContact(null);
+                    }}
+                    contact={editingContact as any}
+                    photoFile={editPhoto}
+                    onPhotoChange={setEditPhoto}
+                    allowPhotoEdit={true}
+                    onSave={async (_comment, updatedData) => {
+                        await handleUpdateContactData(updatedData);
+                    }}
+                    title="Editar Contacto"
+                    saveLabel="Guardar Cambios"
+                    showListSection={false}
+                />
+            )}
 
             {/* Assign List Modal */}
             <AnimatePresence>
@@ -1039,258 +820,22 @@ export default function ContactsIndex() {
                 )}
             </AnimatePresence>
 
-            {/* Create Contact Modal */}
-            <AnimatePresence>
-                {showCreateModal && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-                        <motion.div
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                            onClick={() => setShowCreateModal(false)}
-                            className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
-                        />
-                        <motion.div
-                            initial={{ scale: 0.95, opacity: 0 }}
-                            animate={{ scale: 1, opacity: 1 }}
-                            exit={{ scale: 0.95, opacity: 0 }}
-                            className="bg-white rounded-2xl shadow-xl w-full max-w-2xl relative z-10 overflow-hidden flex flex-col max-h-[90vh]"
-                        >
-                            <div className="p-6 border-b border-slate-100 flex justify-between items-center">
-                                <h2 className="text-xl font-bold text-slate-800">Nuevo Contacto</h2>
-                                <button onClick={() => setShowCreateModal(false)} className="text-slate-400 hover:text-slate-600">
-                                    <X size={24} />
-                                </button>
-                            </div>
-
-                            {createError && (
-                                <div className="px-6 pt-4">
-                                    <div className="bg-red-50 text-red-600 p-3 rounded-lg text-sm border border-red-100">
-                                        {createError}
-                                    </div>
-                                </div>
-                            )}
-
-                            <form onSubmit={handleCreateContact} className="flex-1 overflow-y-auto p-6 space-y-4">
-                                <div className="flex justify-center mb-4">
-                                    <div className="relative w-24 h-24 rounded-full bg-slate-100 border-2 border-slate-200 overflow-hidden group cursor-pointer">
-                                        {createPhoto ? (
-                                            <img src={URL.createObjectURL(createPhoto)} className="w-full h-full object-cover" />
-                                        ) : (
-                                            <div className="w-full h-full flex items-center justify-center text-slate-400">
-                                                <Upload size={24} />
-                                            </div>
-                                        )}
-                                        <input
-                                            type="file"
-                                            accept="image/*"
-                                            onChange={(e) => setCreatePhoto(e.target.files?.[0] || null)}
-                                            className="absolute inset-0 opacity-0 cursor-pointer"
-                                        />
-                                        <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-white text-xs">
-                                            Subir Foto
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div className="grid grid-cols-3 gap-4">
-                                    <div className="col-span-1">
-                                        <label className="block text-sm font-medium text-slate-700 mb-1">Título</label>
-                                        <input
-                                            type="text"
-                                            value={createForm.titulo || ''}
-                                            onChange={e => setCreateForm({ ...createForm, titulo: e.target.value })}
-                                            className="w-full box-border px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                            placeholder="Dr./Lic."
-                                        />
-                                    </div>
-                                    <div className="col-span-2">
-                                        <label className="block text-sm font-medium text-slate-700 mb-1">Nombre(s)</label>
-                                        <input
-                                            type="text"
-                                            value={createForm.nombres || ''}
-                                            onChange={e => setCreateForm({ ...createForm, nombres: e.target.value })}
-                                            className="w-full box-border px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                            required
-                                        />
-                                    </div>
-                                </div>
-
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div>
-                                        <label className="block text-sm font-medium text-slate-700 mb-1">Primer Apellido</label>
-                                        <input
-                                            type="text"
-                                            value={createForm.primerApellido || ''}
-                                            onChange={e => setCreateForm({ ...createForm, primerApellido: e.target.value })}
-                                            className="w-full box-border px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                            required
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-sm font-medium text-slate-700 mb-1">Segundo Apellido</label>
-                                        <input
-                                            type="text"
-                                            value={createForm.segundoApellido || ''}
-                                            onChange={e => setCreateForm({ ...createForm, segundoApellido: e.target.value })}
-                                            className="w-full box-border px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                        />
-                                    </div>
-                                </div>
-
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div>
-                                        <label className="block text-sm font-medium text-slate-700 mb-1">Cargo</label>
-                                        <input
-                                            type="text"
-                                            value={createForm.cargo || ''}
-                                            onChange={e => setCreateForm({ ...createForm, cargo: e.target.value })}
-                                            className="w-full box-border px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-sm font-medium text-slate-700 mb-1">Institución</label>
-                                        <input
-                                            type="text"
-                                            value={createForm.institucion || ''}
-                                            onChange={e => setCreateForm({ ...createForm, institucion: e.target.value })}
-                                            className="w-full box-border px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                        />
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <label className="block text-sm font-medium text-slate-700 mb-1">Rubro / Categoría</label>
-                                    <input
-                                        type="text"
-                                        value={createForm.rubro || ''}
-                                        onChange={e => setCreateForm({ ...createForm, rubro: e.target.value })}
-                                        className="w-full box-border px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                    />
-                                </div>
-
-                                <ContactChannelsEditor
-                                    emails={createContactEmails}
-                                    phones={createContactPhones}
-                                    onEmailsChange={setCreateContactEmails}
-                                    onPhonesChange={setCreateContactPhones}
-                                />
-
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div>
-                                        <label className="block text-sm font-medium text-slate-700 mb-1">Cumpleaños</label>
-                                        <div className="grid grid-cols-2 gap-2">
-                                            <select
-                                                value={createForm.cumpleanos ? new Date(createForm.cumpleanos).getUTCDate() : ''}
-                                                onChange={(e) => {
-                                                    const day = parseInt(e.target.value);
-                                                    const currentDate = createForm.cumpleanos ? new Date(createForm.cumpleanos) : new Date(2000, 0, 1);
-                                                    currentDate.setUTCFullYear(2000); // Default leap year
-                                                    currentDate.setUTCDate(day);
-                                                    setCreateForm({ ...createForm, cumpleanos: currentDate.toISOString() });
-                                                }}
-                                                className="w-full box-border px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                            >
-                                                <option value="">Día</option>
-                                                {Array.from({ length: 31 }, (_, i) => i + 1).map(d => (
-                                                    <option key={d} value={d}>{d}</option>
-                                                ))}
-                                            </select>
-                                            <select
-                                                value={createForm.cumpleanos ? new Date(createForm.cumpleanos).getUTCMonth() : ''}
-                                                onChange={(e) => {
-                                                    const month = parseInt(e.target.value);
-                                                    const currentDate = createForm.cumpleanos ? new Date(createForm.cumpleanos) : new Date(2000, 0, 1);
-                                                    currentDate.setUTCFullYear(2000);
-                                                    currentDate.setUTCMonth(month);
-                                                    setCreateForm({ ...createForm, cumpleanos: currentDate.toISOString() });
-                                                }}
-                                                className="w-full box-border px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                            >
-                                                <option value="">Mes</option>
-                                                {['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'].map((m, i) => (
-                                                    <option key={i} value={i}>{m}</option>
-                                                ))}
-                                            </select>
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <label className="block text-sm font-medium text-slate-700 mb-1">Periodo</label>
-                                        <input
-                                            type="text"
-                                            value={createForm.periodo || ''}
-                                            onChange={e => setCreateForm({ ...createForm, periodo: e.target.value })}
-                                            className="w-full box-border px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                        />
-                                    </div>
-                                </div>
-
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div>
-                                        <label className="block text-sm font-medium text-slate-700 mb-1">Municipio</label>
-                                        <input
-                                            type="text"
-                                            value={createForm.municipio || ''}
-                                            onChange={e => setCreateForm({ ...createForm, municipio: e.target.value })}
-                                            className="w-full box-border px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-sm font-medium text-slate-700 mb-1">Estado</label>
-                                        <input
-                                            type="text"
-                                            value={createForm.estado || ''}
-                                            onChange={e => setCreateForm({ ...createForm, estado: e.target.value })}
-                                            className="w-full box-border px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                        />
-                                    </div>
-                                </div>
-
-                                <div className="border-t border-slate-100 pt-4 mt-2">
-                                    <h3 className="text-sm font-bold text-slate-800 mb-3">Datos del Asistente</h3>
-                                    <div className="grid grid-cols-2 gap-4">
-                                        <div>
-                                            <label className="block text-sm font-medium text-slate-700 mb-1">Nombre Asistente</label>
-                                            <input
-                                                type="text"
-                                                value={createForm.asistente || ''}
-                                                onChange={e => setCreateForm({ ...createForm, asistente: e.target.value })}
-                                                className="w-full box-border px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                            />
-                                        </div>
-                                        <div>
-                                            <label className="block text-sm font-medium text-slate-700 mb-1">Email Asistente</label>
-                                            <input
-                                                type="email"
-                                                value={createForm.emailAsistente || ''}
-                                                onChange={e => setCreateForm({ ...createForm, emailAsistente: e.target.value })}
-                                                className="w-full box-border px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                                            />
-                                        </div>
-                                    </div>
-                                </div>
-                            </form>
-
-                            <div className="p-6 border-t border-slate-100 bg-slate-50 flex justify-end gap-3">
-                                <button
-                                    onClick={() => setShowCreateModal(false)}
-                                    disabled={creating}
-                                    className="px-4 py-2 text-slate-600 hover:bg-slate-200 rounded-lg transition-colors disabled:opacity-50"
-                                >
-                                    Cancelar
-                                </button>
-                                <button
-                                    onClick={handleCreateContact}
-                                    disabled={creating}
-                                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors disabled:opacity-50 flex items-center gap-2"
-                                >
-                                    {creating ? 'Creando...' : 'Crear Contacto'}
-                                </button>
-                            </div>
-                        </motion.div>
-                    </div>
-                )}
-            </AnimatePresence>
+            {showCreateModal && (
+                <ContactEditModal
+                    isOpen={showCreateModal}
+                    onClose={() => setShowCreateModal(false)}
+                    contact={{ id: 0, nombres: '', primerApellido: '', email: '', cargo: '', institucion: '', celular: '' } as any}
+                    photoFile={createPhoto}
+                    onPhotoChange={setCreatePhoto}
+                    allowPhotoEdit={true}
+                    onSave={async (_comment, updatedData) => {
+                        await handleCreateContactData(updatedData);
+                    }}
+                    title="Nuevo Contacto"
+                    saveLabel={creating ? 'Creando...' : 'Crear Contacto'}
+                    showListSection={false}
+                />
+            )}
         </div >
     );
 }

@@ -39,19 +39,19 @@ export default function AdminApprovals() {
     }, []);
 
     const handleApprove = async (id: number) => {
-        if (!confirm('¿Estás seguro de aprobar esta campaña? Si tiene fecha de evento, se creará automáticamente.')) return;
+        if (!confirm('¿Estás seguro de aprobar este pre-evento? Si tiene fecha de evento, se creará automáticamente.')) return;
         try {
             await request(`/campaigns/${id}/approve`, { method: 'POST' });
             fetchPendingCampaigns();
-            alert('Campaña aprobada exitosamente.');
+            alert('Pre-evento aprobado exitosamente.');
         } catch (error) {
             console.error('Error approving campaign:', error);
-            alert(error instanceof Error ? `${error.message}\n\nAbre \"Ver Detalles\" para resolver el correo duplicado y elegir el cargo correcto.` : 'Error al aprobar la campaña.');
+            alert(error instanceof Error ? `${error.message}\n\nAbre \"Ver Detalles\" para resolver el correo duplicado y elegir el cargo correcto.` : 'Error al aprobar el pre-evento.');
         }
     };
 
     const handleReject = async (id: number) => {
-        if (!confirm('¿Estás seguro de rechazar esta campaña? Volverá a estado Borrador.')) return;
+        if (!confirm('¿Estás seguro de rechazar este pre-evento? Volverá a estado Borrador.')) return;
         try {
             await request(`/campaigns/${id}/status`, {
                 method: 'POST',
@@ -60,7 +60,7 @@ export default function AdminApprovals() {
             fetchPendingCampaigns();
         } catch (error) {
             console.error('Error rejecting campaign:', error);
-            alert('Error al rechazar la campaña.');
+            alert('Error al rechazar el pre-evento.');
         }
     };
 
@@ -84,7 +84,7 @@ export default function AdminApprovals() {
             new Date(c.createdAt).toLocaleDateString(),
             c.eventDate ? new Date(c.eventDate).toLocaleDateString() : 'No aplica'
         ]);
-        exportToPDF('Campañas Pendientes de Aprobación', headers, data, `Aprobaciones_${new Date().toISOString().split('T')[0]}`);
+        exportToPDF('Pre-eventos Pendientes de Aprobación', headers, data, `Aprobaciones_${new Date().toISOString().split('T')[0]}`);
     };
 
     if (loading) return <div className="p-8 text-center text-slate-500">Cargando solicitudes...</div>;
@@ -93,8 +93,8 @@ export default function AdminApprovals() {
         <div className="max-w-5xl mx-auto space-y-6">
             <div className="flex items-center justify-between">
                 <div>
-                    <h1 className="text-2xl font-bold text-slate-800">Aprobación de Campañas</h1>
-                    <p className="text-slate-500">Revisa y aprueba las campañas solicitadas antes de que se conviertan en eventos.</p>
+                    <h1 className="text-2xl font-bold text-slate-800">Aprobación de Pre-eventos</h1>
+                    <p className="text-slate-500">Revisa y aprueba los pre-eventos solicitados antes de que se conviertan en eventos.</p>
                 </div>
                 <div className="flex gap-3">
                     <button
@@ -134,7 +134,7 @@ export default function AdminApprovals() {
                         <Check size={32} />
                     </div>
                     <h3 className="text-lg font-medium text-slate-800 mb-2">¡Todo al día!</h3>
-                    <p className="text-slate-500">No hay campañas pendientes de aprobación en este momento.</p>
+                    <p className="text-slate-500">No hay pre-eventos pendientes de aprobación en este momento.</p>
                 </div>
             ) : (
                 <div className="grid gap-4">

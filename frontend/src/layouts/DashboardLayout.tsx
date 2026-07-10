@@ -90,7 +90,7 @@ export default function DashboardLayout() {
                     )}
 
                     {hasPermission('VIEW_CAMPAIGNS') && (
-                        <NavItem to="/campaigns" icon={<Mail size={22} />} label="Campañas" isOpen={isSidebarOpen} />
+                        <NavItem to="/campaigns" icon={<Mail size={22} />} label="Pre-eventos" isOpen={isSidebarOpen} />
                     )}
 
                     {hasPermission('VIEW_EVENTS') && (

@@ -39,14 +39,14 @@ const PERMISSION_GROUPS: PermGroup[] = [
         ],
     },
     {
-        label: 'Campañas',
+        label: 'Pre-eventos',
         icon: Mail,
         color: 'amber',
         perms: [
-            { id: 'VIEW_CAMPAIGNS', label: 'Ver campañas' },
-            { id: 'MANAGE_CAMPAIGNS', label: 'Crear / Editar campañas' },
-            { id: 'APPROVE_CAMPAIGNS', label: 'Aprobar campañas' },
-            { id: 'SEND_CAMPAIGNS', label: 'Enviar campañas' },
+            { id: 'VIEW_CAMPAIGNS', label: 'Ver pre-eventos' },
+            { id: 'MANAGE_CAMPAIGNS', label: 'Crear / Editar pre-eventos' },
+            { id: 'APPROVE_CAMPAIGNS', label: 'Aprobar pre-eventos' },
+            { id: 'SEND_CAMPAIGNS', label: 'Enviar pre-eventos' },
         ],
     },
     {

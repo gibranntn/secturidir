@@ -24,6 +24,11 @@ const normalizeContactPayload = (contactData: any) => {
         contactData.contactPhones = contactPhones;
     }
 
+    if (contactData.fechaInicioPeriodo === '') contactData.fechaInicioPeriodo = null;
+    if (contactData.fechaFinPeriodo === '') contactData.fechaFinPeriodo = null;
+    if (contactData.fechaInicioPeriodo) contactData.fechaInicioPeriodo = new Date(contactData.fechaInicioPeriodo);
+    if (contactData.fechaFinPeriodo) contactData.fechaFinPeriodo = new Date(contactData.fechaFinPeriodo);
+
     return contactData;
 };
 

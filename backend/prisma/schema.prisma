@@ -18,8 +18,10 @@ model User {
   lists          List[]   @relation("ListOwner")
   listAccess     UserListAccess[]
   assignedEvents EventGuest[] // Guests assigned to this user for confirmation
+  scannerAccess  EventScannerAccess[]
   campaigns      Campaign[]
   changesMade    ContactHistory[]
+  guestHistoryEntries EventGuestHistory[] @relation("GuestHistoryActor")
 }
 
 model UserListAccess {
@@ -41,13 +43,24 @@ model Contact {
   institucion     String?   @db.Text
   email           String?
   telefonoOficina String?   @db.Text
+  extensionOficina String?  @db.Text
   celular         String?   @db.Text
   cumpleanos      DateTime? // For birthday campaigns
   asistente       String?   @db.Text
+  asistenteTitulo String?
+  asistenteCargo  String?   @db.Text
   emailAsistente  String?
+  telefonoAsistente String? @db.Text
+  secretarioTitulo String?
+  secretarioNombre String?  @db.Text
+  secretarioCargo  String?  @db.Text
+  secretarioEmail  String?
+  secretarioTelefono String? @db.Text
   municipio       String?
   estado          String?
   periodo         String? // Added for bulk import
+  fechaInicioPeriodo DateTime?
+  fechaFinPeriodo DateTime?
   photoUrl        String? // Path to stored image
   
   contactEmails   ContactEmail[]
@@ -113,6 +126,12 @@ model ListMember {
   customHierarchy Int? 
   code            String? // Nomenclature code (e.g., "LIST-001") 
   cargo           String?   @db.Text // Cargo específico en esta lista (puede diferir del cargo global del contacto)
+  institucion     String?   @db.Text
+  municipio       String?
+  estado          String?
+  periodo         String?
+  fechaInicio     DateTime?
+  fechaTermino    DateTime?
   lastVerified    DateTime? // Fecha de la última vez que se contactó/verificó a este miembro en esta lista
   lastComment     String?   @db.Text // Comentario sobre la última verificación
   
@@ -152,7 +171,19 @@ model Event {
   name        String
   date        DateTime
   guests      EventGuest[]
+  scannerAccess EventScannerAccess[]
   campaigns   Campaign[]
+}
+
+model EventScannerAccess {
+  eventId    Int
+  event      Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId     Int
+  user       User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@id([eventId, userId])
+  @@index([userId])
 }
 
 model EventGuest {
@@ -161,16 +192,39 @@ model EventGuest {
   event       Event    @relation(fields: [eventId], references: [id])
   contactId   Int
   contact     Contact  @relation(fields: [contactId], references: [id])
-  status      String   @default("PENDING") // PENDING, CONFIRMED, DECLINED
+  status      String   @default("PENDING") // PENDING, CONFIRMED, DECLINED, NO_RESPONSE, CALLBACK, ATTENDED
   
   assignedUserId Int? // User responsible for confirming this guest
   assignedUser   User? @relation(fields: [assignedUserId], references: [id])
-  notes          String? // Notes from the call/confirmation
+  notes          String? @db.Text // Notes from the call/confirmation
   
   contacted       Boolean @default(false)
-  confirmationMethod String? // EMAIL, PHONE, WHATSAPP, etc.
+  confirmationMethod String? // LINK, PHONE, WHATSAPP, MANUAL, QR, etc.
+  lastContactedAt DateTime?
+  confirmedAt     DateTime?
+  declinedAt      DateTime?
+  attendedAt      DateTime?
+  qrToken         String?
+  qrEnabled       Boolean  @default(true)
+
+  history         EventGuestHistory[]
 
   @@unique([eventId, contactId])
+}
+
+model EventGuestHistory {
+  id              Int       @id @default(autoincrement())
+  eventGuestId     Int
+  eventGuest       EventGuest @relation(fields: [eventGuestId], references: [id], onDelete: Cascade)
+  action          String
+  method          String?
+  comment         String?   @db.Text
+  meta            String?   @db.Text
+  createdAt       DateTime  @default(now())
+  createdByUserId Int?
+  createdByUser   User?     @relation("GuestHistoryActor", fields: [createdByUserId], references: [id])
+
+  @@index([eventGuestId, createdAt])
 }
 
 model ContactHistory {

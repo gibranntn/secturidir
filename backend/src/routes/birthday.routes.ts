@@ -50,7 +50,8 @@ router.get('/today', async (req, res) => {
                 nombre: `${contact.nombres} ${contact.primerApellido}`,
                 email: contact.email,
                 institucion: contact.institucion,
-                cumpleanos: contact.cumpleanos
+                cumpleanos: contact.cumpleanos,
+                photoUrl: contact.photoUrl
             }))
         });
     } catch (error) {

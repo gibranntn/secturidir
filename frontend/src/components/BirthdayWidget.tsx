@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Calendar, Send } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { request } from '../api/client';
+import { request, BASE_URL } from '../api/client';
 import { useNavigate } from 'react-router-dom';
 
 interface BirthdayContact {
@@ -10,6 +10,7 @@ interface BirthdayContact {
     email: string;
     institucion?: string;
     cumpleanos: string;
+    photoUrl?: string;
 }
 
 export default function BirthdayWidget() {
@@ -79,8 +80,12 @@ export default function BirthdayWidget() {
                             className="bg-white p-4 rounded-xl border border-pink-100 hover:border-pink-300 transition-colors group"
                         >
                             <div className="flex items-center gap-3">
-                                <div className="w-12 h-12 bg-gradient-to-br from-pink-400 to-purple-500 rounded-full flex items-center justify-center text-white font-bold text-lg shadow-lg">
-                                    🎂
+                                <div className="w-12 h-12 rounded-full overflow-hidden bg-gradient-to-br from-pink-400 to-purple-500 flex items-center justify-center text-white font-bold text-lg shadow-lg">
+                                    {contact.photoUrl ? (
+                                        <img src={`${BASE_URL}${contact.photoUrl}`} alt={contact.nombre} className="w-full h-full object-cover" />
+                                    ) : (
+                                        '🎂'
+                                    )}
                                 </div>
                                 <div className="flex-1">
                                     <p className="font-bold text-slate-800 group-hover:text-pink-600 transition-colors">

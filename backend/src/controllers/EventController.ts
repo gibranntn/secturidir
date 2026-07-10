@@ -3,6 +3,13 @@ import { EventService } from '../services/EventService';
 
 const eventService = new EventService();
 
+type AuthRequest = Request & {
+    user?: {
+        id?: number;
+        role?: string;
+    };
+};
+
 export class EventController {
     async createEvent(req: Request, res: Response) {
         try {
@@ -36,8 +43,8 @@ export class EventController {
     async addGuests(req: Request, res: Response) {
         try {
             const id = parseInt(req.params.id);
-            const { listIds } = req.body;
-            const result = await eventService.addGuestsFromLists(id, listIds);
+            const { listIds = [], contactIds = [] } = req.body;
+            const result = await eventService.addGuests(id, listIds, contactIds);
             res.json(result);
         } catch (error) {
             res.status(500).json({ error: 'Error adding guests' });
@@ -66,14 +73,87 @@ export class EventController {
         try {
             const eventId = parseInt(req.params.id);
             const guestId = parseInt(req.params.guestId);
-            const { status, notes, contacted, confirmationMethod } = req.body;
+            const { status, notes, contacted, confirmationMethod, comment } = req.body;
 
-            const result = await eventService.updateGuestStatus(eventId, guestId, status, notes, contacted, confirmationMethod);
+            const result = await eventService.updateGuestStatus(eventId, guestId, {
+                status,
+                notes,
+                contacted,
+                confirmationMethod,
+                comment
+            }, (req as AuthRequest).user?.id);
             res.json(result);
         } catch (error) {
             res.status(500).json({ error: 'Error updating guest status' });
         }
     }
+
+    async getScannerAccess(req: Request, res: Response) {
+        try {
+            const eventId = parseInt(req.params.id);
+            const result = await eventService.getScannerUserIds(eventId);
+            res.json(result);
+        } catch (error) {
+            res.status(500).json({ error: 'Error fetching scanner access' });
+        }
+    }
+
+    async setScannerAccess(req: Request, res: Response) {
+        try {
+            const eventId = parseInt(req.params.id);
+            const { userIds = [] } = req.body;
+            const result = await eventService.setScannerUserIds(eventId, userIds);
+            res.json(result);
+        } catch (error) {
+            res.status(500).json({ error: 'Error saving scanner access' });
+        }
+    }
+
+    async getGuestHistory(req: Request, res: Response) {
+        try {
+            const eventId = parseInt(req.params.id);
+            const guestId = parseInt(req.params.guestId);
+            const result = await eventService.getGuestHistory(eventId, guestId);
+            res.json(result);
+        } catch (error) {
+            res.status(500).json({ error: 'Error fetching guest history' });
+        }
+    }
+
+    async getInvitationByToken(req: Request, res: Response) {
+        try {
+            const result = await eventService.getInvitationByToken(req.params.token);
+            res.json(result);
+        } catch (error) {
+            res.status(404).json({ error: 'Invitation not found' });
+        }
+    }
+
+    async respondToInvitationByToken(req: Request, res: Response) {
+        try {
+            const response = req.body?.response === 'DECLINED' ? 'DECLINED' : 'CONFIRMED';
+            const result = await eventService.respondToInvitationByToken(req.params.token, response);
+            res.json(result);
+        } catch (error) {
+            res.status(400).json({ error: 'Error responding to invitation' });
+        }
+    }
+
+    async markAttendanceByToken(req: AuthRequest, res: Response) {
+        try {
+            const eventId = Number(req.body?.eventId);
+            const allowed = await eventService.userCanScanEvent(eventId, req.user?.id, req.user?.role);
+            if (!allowed) {
+                return res.status(403).json({ error: 'No tienes permiso para escanear en este evento.' });
+            }
+
+            const result = await eventService.markAttendanceByToken(req.params.token, req.user?.id);
+            res.json(result);
+        } catch (error) {
+            res.status(400).json({ error: 'Error marking attendance' });
+        }
+    }
+
     async deleteEvent(req: Request, res: Response) {
         try {
             const id = parseInt(req.params.id);

@@ -10,6 +10,7 @@ import CampaignDetails from './pages/CampaignDetails';
 import EventsIndex from './pages/EventsIndex';
 import EventCreate from './pages/EventCreate';
 import EventDetails from './pages/EventDetails';
+import EventScanner from './pages/EventScanner';
 import ContactsPage from './pages/ContactsIndex';
 import UsersIndex from './pages/UsersIndex';
 import UserCreate from './pages/UserCreate';
@@ -17,6 +18,7 @@ import UserEdit from './pages/UserEdit';
 import LoginPage from './pages/Login';
 import AdminApprovals from './pages/AdminApprovals';
 import BirthdayComposer from './pages/BirthdayComposer';
+import InvitationResponse from './pages/InvitationResponse';
 
 const ProtectedRoute = ({ children }: { children: React.ReactElement }) => {
   const token = localStorage.getItem('token');
@@ -46,6 +48,7 @@ function App() {
     <BrowserRouter basename={import.meta.env.BASE_URL}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/invitation/:token" element={<InvitationResponse />} />
         <Route path="/" element={
           <ProtectedRoute>
             <DashboardLayout />
@@ -61,6 +64,7 @@ function App() {
           <Route path="events" element={<EventsIndex />} />
           <Route path="events/new" element={<EventCreate />} />
           <Route path="events/:id" element={<EventDetails />} />
+          <Route path="events/:id/scan" element={<EventScanner />} />
           <Route path="users" element={<UsersIndex />} />
           <Route path="users/new" element={<UserCreate />} />
           <Route path="users/:id/edit" element={<UserEdit />} />

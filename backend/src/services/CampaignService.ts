@@ -1,5 +1,7 @@
 import prisma from '../config/db';
 import { Prisma } from '@prisma/client';
+import crypto from 'crypto';
+import QRCode from 'qrcode';
 
 type RecipientOverride = {
     email: string;
@@ -22,9 +24,150 @@ type FinalRecipient = Omit<RecipientAppearance, 'hierarchy'> & {
 };
 
 export class CampaignService {
+    private buildGuestToken() {
+        return crypto.randomUUID().replace(/-/g, '');
+    }
+
     private normalizeEmail(email?: string | null) {
         const normalized = email?.trim().toLowerCase();
         return normalized ? normalized : null;
+    }
+
+    private getAppBaseUrl() {
+        return (process.env.APP_BASE_URL || process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '');
+    }
+
+    private escapeHtml(value: string) {
+        return value
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    private nl2br(value: string) {
+        return this.escapeHtml(value).replace(/\n/g, '<br>');
+    }
+
+    private formatEventDate(value?: Date | null) {
+        if (!value) return null;
+
+        return new Intl.DateTimeFormat('es-MX', {
+            dateStyle: 'full',
+            timeStyle: 'short',
+            timeZone: process.env.APP_TIMEZONE || 'America/Mexico_City'
+        }).format(new Date(value));
+    }
+
+    private buildInvitationEmailHtml(options: {
+        body: string;
+        recipientName: string;
+        cargo?: string | null;
+        organization?: string | null;
+        eventName?: string | null;
+        eventDate?: Date | null;
+        invitationUrl?: string | null;
+        qrImageUrl?: string | null;
+    }) {
+        const {
+            body,
+            recipientName,
+            cargo,
+            organization,
+            eventName,
+            eventDate,
+            invitationUrl,
+            qrImageUrl
+        } = options;
+
+        const eventDateLabel = this.formatEventDate(eventDate);
+        const honorificName = recipientName.trim();
+        const protocolGreeting = cargo
+            ? `Estimado(a) ${this.escapeHtml(honorificName)}, ${this.escapeHtml(cargo)}`
+            : `Estimado(a) ${this.escapeHtml(honorificName)}`;
+        const personalizedBody = body
+            .split('{{nombre}}').join(recipientName)
+            .split('{{cargo}}').join(cargo || '')
+            .split('{{institucion}}').join(organization || '')
+            .split('{{evento}}').join(eventName || '')
+            .split('{{fecha_evento}}').join(eventDateLabel || '')
+            .split('{{confirmar_url}}').join(invitationUrl || '')
+            .split('{{qr_url}}').join(qrImageUrl || '');
+
+        const ctaSection = invitationUrl ? `
+            <div style="margin-top: 28px; padding: 24px; border-radius: 18px; background: #eff6ff; border: 1px solid #bfdbfe;">
+                <h2 style="margin: 0 0 10px; font-size: 18px; color: #1e3a8a;">Confirma tu asistencia</h2>
+                <p style="margin: 0 0 18px; color: #1e40af; line-height: 1.6;">
+                    Puedes confirmar o rechazar tu asistencia desde este enlace personal. El día del evento se validará tu acceso con el QR asociado de forma exclusiva a esta invitación.
+                </p>
+                <a href="${invitationUrl}" style="display: inline-block; background: #2563eb; color: white; text-decoration: none; padding: 14px 20px; border-radius: 12px; font-weight: 700;">
+                    Abrir invitación personal
+                </a>
+                ${qrImageUrl ? `
+                    <div style="margin-top: 20px;">
+                        <img src="${qrImageUrl}" alt="QR de acceso al evento" style="width: 220px; max-width: 100%; border-radius: 16px; border: 1px solid #dbeafe; background: white; padding: 10px;" />
+                    </div>
+                ` : ''}
+                <div style="margin: 18px 0 0; color: #475569; font-size: 13px; line-height: 1.7;">
+                    <div><strong>1.</strong> Abre tu liga personal.</div>
+                    <div><strong>2.</strong> Confirma o rechaza tu asistencia.</div>
+                    <div><strong>3.</strong> Conserva este mismo correo o el QR para presentarlo el día del evento.</div>
+                </div>
+            </div>
+        ` : '';
+
+        return `
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8" />
+</head>
+<body style="margin:0;padding:0;background:#f8fafc;font-family:Arial,sans-serif;color:#0f172a;">
+    <div style="max-width:680px;margin:0 auto;padding:28px 18px;">
+        <div style="background:white;border-radius:24px;padding:32px;border:1px solid #e2e8f0;box-shadow:0 12px 40px rgba(15,23,42,0.08);">
+            <div style="margin-bottom:18px;">
+                <div style="font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:#64748b;font-weight:700;">Invitación institucional</div>
+                <h1 style="margin:10px 0 0;font-size:30px;line-height:1.1;color:#0f172a;">${this.escapeHtml(eventName || 'Pre-evento')}</h1>
+                ${eventDateLabel ? `<p style="margin:12px 0 0;color:#475569;font-size:14px;">Fecha y hora del evento: <strong>${this.escapeHtml(eventDateLabel)}</strong></p>` : ''}
+            </div>
+
+            <div style="margin-bottom: 22px; padding: 18px 20px; border-radius: 18px; background: #f8fafc; border: 1px solid #e2e8f0;">
+                <p style="margin: 0; font-size: 17px; line-height: 1.7; color: #0f172a; font-weight: 600;">${protocolGreeting}</p>
+                ${(cargo || organization) ? `
+                    <p style="margin: 10px 0 0; color: #475569; font-size: 14px; line-height: 1.7;">
+                        ${cargo ? `<strong>Cargo:</strong> ${this.escapeHtml(cargo)}` : ''}
+                        ${cargo && organization ? '<br>' : ''}
+                        ${organization ? `<strong>Institución:</strong> ${this.escapeHtml(organization)}` : ''}
+                    </p>
+                ` : ''}
+            </div>
+
+            <div style="font-size:16px;line-height:1.75;color:#334155;">
+                ${personalizedBody.includes('<') ? personalizedBody : `<p style="margin:0;">${this.nl2br(personalizedBody)}</p>`}
+            </div>
+
+            ${ctaSection}
+
+            <div style="margin-top: 22px; padding-top: 18px; border-top: 1px solid #e2e8f0; color: #64748b; font-size: 12px; line-height: 1.7;">
+                Este mensaje fue generado para un destinatario identificado de forma única. Si recibiste esta invitación, utiliza exclusivamente tu enlace personal para confirmar y presentar tu QR el día del evento.
+            </div>
+        </div>
+    </div>
+</body>
+</html>
+        `;
+    }
+
+    private async buildQrDataUrl(value: string) {
+        return QRCode.toDataURL(value, {
+            margin: 1,
+            width: 260,
+            color: {
+                dark: '#0f172a',
+                light: '#ffffff'
+            }
+        });
     }
 
     private async buildRecipientResolution(campaignId: number, overrides: RecipientOverride[] = []) {
@@ -340,7 +483,8 @@ export class CampaignService {
                         data: resolution.allRecipients.map((recipient) => ({
                             eventId: event.id,
                             contactId: recipient.contactId,
-                            status: 'PENDING'
+                            status: 'PENDING',
+                            qrToken: this.buildGuestToken()
                         }))
                     });
                 }
@@ -376,6 +520,14 @@ export class CampaignService {
         }
 
         const { sendEmail } = await import('../utils/email');
+        const eventGuests = campaign.eventId ? await prisma.eventGuest.findMany({
+            where: {
+                eventId: campaign.eventId,
+                contactId: { in: resolution.allRecipients.map((recipient) => recipient.contactId) }
+            }
+        }) : [];
+        const guestMap = new Map(eventGuests.map((guest) => [`${guest.eventId}-${guest.contactId}`, guest]));
+        const appBaseUrl = this.getAppBaseUrl();
 
         const results = {
             total: resolution.allRecipients.length,
@@ -390,11 +542,26 @@ export class CampaignService {
                     filename: campaign.attachmentUrl.split('/').pop() || 'archivo',
                     path: require('path').join(__dirname, '../../', campaign.attachmentUrl)
                 }] : undefined;
+                const guest = campaign.eventId ? guestMap.get(`${campaign.eventId}-${recipient.contactId}`) : null;
+                const invitationUrl = guest?.qrToken ? `${appBaseUrl}/invitation/${guest.qrToken}` : null;
+                const qrImageUrl = invitationUrl
+                    ? await this.buildQrDataUrl(invitationUrl)
+                    : null;
+                const html = this.buildInvitationEmailHtml({
+                    body: campaign.body,
+                    recipientName: recipient.name,
+                    cargo: recipient.cargo,
+                    organization: recipient.organization,
+                    eventName: campaign.subject,
+                    eventDate: campaign.eventDate || null,
+                    invitationUrl,
+                    qrImageUrl
+                });
 
                 await sendEmail({
                     to: recipient.email,
                     subject: campaign.subject,
-                    html: campaign.body,
+                    html,
                     attachments
                 });
                 results.sent++;

@@ -8,6 +8,7 @@ interface BirthdayContact {
     email: string;
     institucion?: string;
     cumpleanos: string;
+    photoUrl?: string;
 }
 interface BirthdayHistoryEntry {
     id: string;
@@ -313,9 +314,20 @@ export default function BirthdayComposer() {
                                 <div className="text-sm text-slate-500 bg-slate-50 rounded-xl p-4">No hay cumpleaños hoy.</div>
                             ) : birthdays.map((contact) => (
                                 <div key={contact.id} className="rounded-xl border border-pink-100 bg-pink-50/40 p-4">
-                                    <p className="font-semibold text-slate-800">{contact.nombre}</p>
-                                    <p className="text-xs text-slate-500 mt-1">{contact.institucion || contact.email}</p>
-                                    <p className="text-xs text-slate-400 mt-1">{contact.email}</p>
+                                    <div className="flex items-center gap-3">
+                                        <div className="h-12 w-12 overflow-hidden rounded-full bg-pink-200 flex items-center justify-center text-sm font-bold text-pink-700">
+                                            {contact.photoUrl ? (
+                                                <img src={`${BASE_URL}${contact.photoUrl}`} alt={contact.nombre} className="h-full w-full object-cover" />
+                                            ) : (
+                                                contact.nombre.charAt(0).toUpperCase()
+                                            )}
+                                        </div>
+                                        <div className="min-w-0">
+                                            <p className="font-semibold text-slate-800">{contact.nombre}</p>
+                                            <p className="text-xs text-slate-500 mt-1">{contact.institucion || contact.email}</p>
+                                            <p className="text-xs text-slate-400 mt-1">{contact.email}</p>
+                                        </div>
+                                    </div>
                                 </div>
                             ))}
                         </div>

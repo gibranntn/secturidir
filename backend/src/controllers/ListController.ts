@@ -105,9 +105,9 @@ export const verifyMember = async (req: any, res: Response) => {
     try {
         const listId = parseInt(req.params.id);
         const contactId = parseInt(req.params.contactId);
-        const { lastComment, contactData, listMemberCargo } = req.body;
+        const { lastComment, contactData, listMemberData } = req.body;
 
-        const result = await listService.verifyMember(listId, contactId, lastComment, contactData, listMemberCargo, req.user?.id, req.user?.role);
+        const result = await listService.verifyMember(listId, contactId, lastComment, contactData, listMemberData, req.user?.id, req.user?.role);
         res.json(result);
     } catch (error) {
         res.status(getStatusCode(error)).json({ error: getMessage(error, 'Error verifying member') });

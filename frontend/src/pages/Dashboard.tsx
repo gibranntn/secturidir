@@ -92,7 +92,7 @@ const Dashboard = () => {
                     {[
                         { title: 'Total Contactos', value: stats.stats.totalContacts, Icon: Users, color: 'blue', sub: 'Correos unicos en el directorio', route: '/contacts' },
                         { title: 'Listas Vencidas', value: stats.stats.overdueLists, Icon: AlertTriangle, color: 'red', sub: 'Requieren revisión urgente', route: '/lists' },
-                        { title: 'Aprobaciones', value: stats.stats.pendingCampaigns, Icon: Mail, color: 'amber', sub: 'Campañas por validar', route: '/admin/approvals' },
+                        { title: 'Aprobaciones', value: stats.stats.pendingCampaigns, Icon: Mail, color: 'amber', sub: 'Pre-eventos por validar', route: '/admin/approvals' },
                         { title: 'Eventos Activos', value: stats.stats.totalEvents, Icon: CheckCircle, color: 'emerald', sub: 'En curso', route: '/events' },
                     ].map(({ title, value, Icon, color, sub, route }, i) => (
                         <button
@@ -175,7 +175,7 @@ const Dashboard = () => {
                             {stats.pendingCampaigns.length === 0 ? (
                                 <div className="p-10 text-center text-slate-400 text-sm">
                                     <CheckCircle size={32} className="mx-auto mb-3 text-emerald-300" />
-                                    No hay campañas pendientes de aprobación.
+                                    No hay pre-eventos pendientes de aprobación.
                                 </div>
                             ) : (
                                 stats.pendingCampaigns.map((campana: any) => (
