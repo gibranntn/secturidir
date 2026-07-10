@@ -1,5 +1,6 @@
 import prisma from '../config/db';
 import { sendEmail } from '../utils/email';
+import { EmailSenderType } from '../utils/emailSenders';
 
 type MemberHealth = 'green' | 'yellow' | 'red';
 type ReminderStage = 'yellow_initial' | 'yellow_repeat' | 'pre_red' | 'red';
@@ -367,7 +368,7 @@ export class DashboardService {
                     to: normalizedEmail,
                     subject: `SECTURIDIR: ${group.lists.length} lista(s) requieren seguimiento`,
                     html
-                });
+                }, EmailSenderType.alerts);
                 ownerSent.push({
                     ownerId: group.ownerId,
                     ownerName: group.ownerName,
@@ -448,7 +449,7 @@ export class DashboardService {
                     to: admin.email,
                     subject: `SECTURIDIR: ${adminAttentionLists.length} lista(s) requieren escalamiento`,
                     html
-                });
+                }, EmailSenderType.alerts);
                 adminSent.push({
                     adminId: admin.id,
                     adminName: admin.name,

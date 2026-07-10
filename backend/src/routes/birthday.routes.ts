@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { BirthdayService } from '../services/BirthdayService';
 import { BirthdayHistoryService } from '../services/BirthdayHistoryService';
 import { sendEmail } from '../utils/email';
+import { EmailSenderType } from '../utils/emailSenders';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
@@ -111,7 +112,7 @@ router.post('/send', upload.single('image'), async (req: any, res) => {
                     to: contact.email,
                     subject,
                     html: htmlContent
-                });
+                }, EmailSenderType.birthdays);
 
                 results.push({
                     contact: fullName,

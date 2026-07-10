@@ -520,6 +520,7 @@ export class CampaignService {
         }
 
         const { sendEmail } = await import('../utils/email');
+        const { EmailSenderType } = await import('../utils/emailSenders');
         const eventGuests = campaign.eventId ? await prisma.eventGuest.findMany({
             where: {
                 eventId: campaign.eventId,
@@ -563,7 +564,7 @@ export class CampaignService {
                     subject: campaign.subject,
                     html,
                     attachments
-                });
+                }, EmailSenderType.invitations);
                 results.sent++;
             } catch (error) {
                 results.failed++;

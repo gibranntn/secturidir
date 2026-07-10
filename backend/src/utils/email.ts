@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import { EmailSenderType, getSenderConfig, createTransporter, isSimulated } from './emailSenders';
 
 interface EmailOptions {
     to: string;
@@ -13,26 +14,19 @@ interface EmailOptions {
 /**
  * Send an email using nodemailer
  * Configure SMTP settings in .env file
+ * @param options Email content options
+ * @param sender Optional sender type for multi-SMTP routing (defaults to 'default')
  */
-export async function sendEmail(options: EmailOptions): Promise<void> {
-    // Create transporter
-    const transporter = nodemailer.createTransport({
-        host: process.env.SMTP_HOST || 'smtp.gmail.com',
-        port: parseInt(process.env.SMTP_PORT || '587'),
-        secure: process.env.SMTP_SECURE === 'true',
-        auth: {
-            user: process.env.SMTP_USER,
-            pass: process.env.SMTP_PASS,
-        },
-    });
-
-    // Use SIMULATE_EMAIL env var to toggle between real and simulated emails
-    const simulate = process.env.SIMULATE_EMAIL === 'true' || !process.env.SMTP_USER;
+export async function sendEmail(options: EmailOptions, sender: EmailSenderType = EmailSenderType.default): Promise<void> {
+    const config = getSenderConfig(sender);
+    const simulate = isSimulated();
+    const senderLabel = sender === EmailSenderType.default ? 'default' : sender;
 
     if (simulate) {
         console.log('\n' + '='.repeat(50));
-        console.log('🚀 [SIMULACIÓN] CORREO ELECTRÓNICO');
+        console.log(`🚀 [SIMULACIÓN - ${senderLabel.toUpperCase()}] CORREO ELECTRÓNICO`);
         console.log('PARA:    ', options.to);
+        console.log('DE:      ', config.from || '(no configurado)');
         console.log('ASUNTO:  ', options.subject);
         console.log('-'.repeat(50));
         console.log('CONTENIDO (HTML):');
@@ -44,12 +38,15 @@ export async function sendEmail(options: EmailOptions): Promise<void> {
         return;
     }
 
-    // Send real email
+    const transporter = createTransporter(sender);
+
     await transporter.sendMail({
-        from: process.env.SMTP_FROM || process.env.SMTP_USER,
+        from: config.from,
         to: options.to,
         subject: options.subject,
         html: options.html,
         attachments: options.attachments,
     });
 }
+
+export { EmailSenderType };
