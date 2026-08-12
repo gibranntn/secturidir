@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { request, BASE_URL } from '../api/client';
-import { ArrowLeft, Users, UserPlus, Share2, Clock, CheckCircle, Filter, ScanLine, FileSpreadsheet, FileText } from 'lucide-react';
+import { request, BASE_URL, ApiError } from '../api/client';
+import { ArrowLeft, Users, UserPlus, Share2, Clock, CheckCircle, Filter, ScanLine, FileSpreadsheet, FileText, Link as LinkIcon, Search, Copy, Send } from 'lucide-react';
 import { exportToExcel, exportToPDF } from '../utils/exportUtils';
 
 interface Event {
@@ -60,6 +60,13 @@ interface List {
     name: string;
 }
 
+interface ContactOption {
+    id: number;
+    nombres: string;
+    primerApellido: string;
+    email?: string;
+}
+
 interface CurrentUser {
     id: number;
     name: string;
@@ -81,10 +88,14 @@ export default function EventDetails() {
     const [lists, setLists] = useState<List[]>([]);
     const [users, setUsers] = useState<EventUser[]>([]);
     const [selectedLists, setSelectedLists] = useState<number[]>([]);
+    const [selectedContacts, setSelectedContacts] = useState<number[]>([]);
+    const [contacts, setContacts] = useState<ContactOption[]>([]);
+    const [contactSearch, setContactSearch] = useState('');
     const [showAddModal, setShowAddModal] = useState(false);
     const [showDistributeModal, setShowDistributeModal] = useState(false);
     const [showScannerModal, setShowScannerModal] = useState(false);
     const [processing, setProcessing] = useState(false);
+    const [resendingInvitationId, setResendingInvitationId] = useState<number | null>(null);
     const [scannerUserIds, setScannerUserIds] = useState<number[]>([]);
     const [savingScanners, setSavingScanners] = useState(false);
 
@@ -92,6 +103,17 @@ export default function EventDetails() {
     const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
     const [myGuestsOnly, setMyGuestsOnly] = useState(false);
     const [guestStatusFilter, setGuestStatusFilter] = useState<'ALL' | 'PENDING' | 'CONFIRMED' | 'DECLINED' | 'ATTENDED' | 'NO_RESPONSE' | 'CALLBACK'>('ALL');
+    const [pageMessage, setPageMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+    const getActionErrorMessage = (error: unknown, fallback: string) => {
+        if (error instanceof ApiError && error.status === 403) {
+            return error.message;
+        }
+        if (error instanceof Error && error.message) {
+            return error.message;
+        }
+        return fallback;
+    };
 
     useEffect(() => {
         // Fetch current user info to set default filter state
@@ -133,6 +155,9 @@ export default function EventDetails() {
         request<{ lists: List[] }>('/lists')
             .then(data => setLists(data.lists))
             .catch(err => console.error('Error loading lists:', err));
+        request<any>('/contacts')
+            .then(data => setContacts(data.contacts || data))
+            .catch(err => console.error('Error loading contacts:', err));
     }, [id]);
 
     useEffect(() => {
@@ -148,18 +173,22 @@ export default function EventDetails() {
     }, [currentUser]);
 
     const handleAddGuests = async () => {
-        if (selectedLists.length === 0) return;
+        if (selectedLists.length === 0 && selectedContacts.length === 0) return;
         setProcessing(true);
+        setPageMessage(null);
         try {
             await request(`/events/${id}/guests`, {
                 method: 'POST',
-                body: JSON.stringify({ listIds: selectedLists })
+                body: JSON.stringify({ listIds: selectedLists, contactIds: selectedContacts })
             });
             await fetchEvent();
             setShowAddModal(false);
             setSelectedLists([]);
+            setSelectedContacts([]);
+            setContactSearch('');
+            setPageMessage({ type: 'success', text: 'Invitados agregados correctamente.' });
         } catch (error) {
-            alert('Error al agregar invitados');
+            alert(getActionErrorMessage(error, 'No se pudieron agregar invitados.'));
         } finally {
             setProcessing(false);
         }
@@ -175,6 +204,7 @@ export default function EventDetails() {
 
     const confirmDistribute = async () => {
         setProcessing(true);
+        setPageMessage(null);
         try {
             await request('/events/distribute-guests', {
                 method: 'POST',
@@ -185,8 +215,9 @@ export default function EventDetails() {
             });
             await fetchEvent();
             setShowDistributeModal(false);
+            setPageMessage({ type: 'success', text: 'Invitados distribuidos correctamente.' });
         } catch (error) {
-            alert('Error al distribuir invitados');
+            alert(getActionErrorMessage(error, 'No se pudieron distribuir invitados.'));
         } finally {
             setProcessing(false);
         }
@@ -217,6 +248,7 @@ export default function EventDetails() {
     const handleUpdateGuest = async () => {
         if (!selectedGuest) return;
         setProcessing(true);
+        setPageMessage(null);
         try {
             await request(`/events/${id}/guests/${selectedGuest.id}`, {
                 method: 'PUT',
@@ -224,9 +256,10 @@ export default function EventDetails() {
             });
             await fetchEvent();
             setShowEditGuestModal(false);
+            setPageMessage({ type: 'success', text: 'Seguimiento del invitado actualizado.' });
         } catch (error) {
             console.error(error);
-            alert('Error al actualizar invitado');
+            alert(getActionErrorMessage(error, 'No se pudo actualizar el invitado.'));
         } finally {
             setProcessing(false);
         }
@@ -243,6 +276,7 @@ export default function EventDetails() {
         : baseGuests.filter((guest) => guest.status === guestStatusFilter);
     const scannerIds = event.scannerAccess?.map((item) => item.userId) || [];
     const canScanThisEvent = currentUser?.role === 'ADMIN' || scannerIds.includes(currentUser?.id || 0);
+    const invitationBaseUrl = `${BASE_URL.replace(/\/$/, '')}${import.meta.env.BASE_URL || '/'}`.replace(/\/$/, '');
     const guestStats = {
         total: baseGuests.length,
         confirmed: baseGuests.filter((guest) => guest.status === 'CONFIRMED').length,
@@ -333,6 +367,7 @@ export default function EventDetails() {
 
     const saveScannerUsers = async () => {
         setSavingScanners(true);
+        setPageMessage(null);
         try {
             await request(`/events/${id}/scanners`, {
                 method: 'PUT',
@@ -340,15 +375,68 @@ export default function EventDetails() {
             });
             await fetchEvent();
             setShowScannerModal(false);
+            setPageMessage({ type: 'success', text: 'Escaneadores guardados correctamente.' });
         } catch (error) {
-            alert('Error al guardar escaneadores.');
+            alert(getActionErrorMessage(error, 'No se pudieron guardar los escaneadores.'));
         } finally {
             setSavingScanners(false);
         }
     };
 
+    const existingGuestIds = new Set(event.guests.map((guest) => guest.contact?.email?.trim().toLowerCase() || `contact-${guest.id}`));
+    const filteredContacts = contacts.filter((contact) => {
+        const fullName = `${contact.nombres} ${contact.primerApellido}`.toLowerCase();
+        const email = (contact.email || '').toLowerCase();
+        const search = contactSearch.trim().toLowerCase();
+        const alreadyAddedKey = contact.email?.trim().toLowerCase() || `contact-${contact.id}`;
+        if (existingGuestIds.has(alreadyAddedKey)) return false;
+        if (!search) return true;
+        return fullName.includes(search) || email.includes(search);
+    });
+
+    const buildInvitationUrl = (guest: Guest) => {
+        if (!guest.qrToken) return '';
+        return `${invitationBaseUrl}/invitation/${guest.qrToken}`;
+    };
+
+    const copyInvitationUrl = async (guest: Guest) => {
+        const url = buildInvitationUrl(guest);
+        if (!url) {
+            alert('Este invitado aún no tiene liga personal.');
+            return;
+        }
+
+        try {
+            await navigator.clipboard.writeText(url);
+            alert('Liga personal copiada al portapapeles.');
+        } catch (error) {
+            alert('No se pudo copiar la liga.');
+        }
+    };
+
+    const resendInvitation = async (guest: Guest) => {
+        setResendingInvitationId(guest.id);
+        setPageMessage(null);
+        try {
+            await request(`/events/${id}/guests/${guest.id}/resend`, {
+                method: 'POST'
+            });
+            await fetchEvent();
+            setPageMessage({ type: 'success', text: 'Invitación reenviada correctamente.' });
+        } catch (error) {
+            alert(getActionErrorMessage(error, 'No se pudo reenviar la invitación.'));
+        } finally {
+            setResendingInvitationId(null);
+        }
+    };
+
     return (
         <div className="max-w-6xl mx-auto space-y-6 animate-fade-in">
+            {pageMessage && (
+                <div className={`rounded-2xl border p-4 text-sm ${pageMessage.type === 'success' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-700'}`}>
+                    {pageMessage.text}
+                </div>
+            )}
             {/* Header */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
@@ -594,23 +682,65 @@ export default function EventDetails() {
                 <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fade-in">
                     <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 animate-scale-in">
                         <h3 className="text-lg font-bold text-slate-800 gradient-text">Agregar Invitados</h3>
-                        <p className="text-sm text-slate-500">Selecciona las listas para importar contactos.</p>
+                        <p className="text-sm text-slate-500">Puedes importar desde listas y también agregar contactos individuales que aún no estén en el evento.</p>
 
-                        <div className="max-h-60 overflow-y-auto border rounded-lg p-2 space-y-1">
-                            {lists.map(list => (
-                                <label key={list.id} className="flex items-center gap-3 p-2 hover:bg-slate-50 rounded cursor-pointer">
+                        <div className="space-y-4">
+                            <div>
+                                <div className="text-xs font-bold uppercase tracking-wide text-slate-400 mb-2">Listas</div>
+                                <div className="max-h-44 overflow-y-auto border rounded-lg p-2 space-y-1">
+                                    {lists.map(list => (
+                                        <label key={list.id} className="flex items-center gap-3 p-2 hover:bg-slate-50 rounded cursor-pointer">
+                                            <input
+                                                type="checkbox"
+                                                checked={selectedLists.includes(list.id)}
+                                                onChange={(e) => {
+                                                    if (e.target.checked) setSelectedLists([...selectedLists, list.id]);
+                                                    else setSelectedLists(selectedLists.filter(id => id !== list.id));
+                                                }}
+                                                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                            />
+                                            <span className="text-sm text-slate-700">{list.name}</span>
+                                        </label>
+                                    ))}
+                                </div>
+                            </div>
+
+                            <div>
+                                <div className="text-xs font-bold uppercase tracking-wide text-slate-400 mb-2">Contactos individuales</div>
+                                <div className="relative mb-2">
+                                    <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                                     <input
-                                        type="checkbox"
-                                        checked={selectedLists.includes(list.id)}
-                                        onChange={(e) => {
-                                            if (e.target.checked) setSelectedLists([...selectedLists, list.id]);
-                                            else setSelectedLists(selectedLists.filter(id => id !== list.id));
-                                        }}
-                                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                        type="text"
+                                        value={contactSearch}
+                                        onChange={(e) => setContactSearch(e.target.value)}
+                                        placeholder="Buscar contacto por nombre o correo..."
+                                        className="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500"
                                     />
-                                    <span className="text-sm text-slate-700">{list.name}</span>
-                                </label>
-                            ))}
+                                </div>
+                                <div className="max-h-52 overflow-y-auto border rounded-lg p-2 space-y-1">
+                                    {filteredContacts.length === 0 ? (
+                                        <div className="p-3 text-sm text-slate-400">No hay contactos disponibles con ese filtro.</div>
+                                    ) : (
+                                        filteredContacts.map((contact) => (
+                                            <label key={contact.id} className="flex items-center gap-3 p-2 hover:bg-slate-50 rounded cursor-pointer">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={selectedContacts.includes(contact.id)}
+                                                    onChange={(e) => {
+                                                        if (e.target.checked) setSelectedContacts([...selectedContacts, contact.id]);
+                                                        else setSelectedContacts(selectedContacts.filter((id) => id !== contact.id));
+                                                    }}
+                                                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                                />
+                                                <div className="min-w-0">
+                                                    <div className="text-sm text-slate-700 truncate">{contact.nombres} {contact.primerApellido}</div>
+                                                    <div className="text-xs text-slate-400 truncate">{contact.email || 'Sin correo'}</div>
+                                                </div>
+                                            </label>
+                                        ))
+                                    )}
+                                </div>
+                            </div>
                         </div>
 
                         <div className="flex justify-end gap-2 pt-2">
@@ -622,7 +752,7 @@ export default function EventDetails() {
                             </button>
                             <button
                                 onClick={handleAddGuests}
-                                disabled={processing || selectedLists.length === 0}
+                                disabled={processing || (selectedLists.length === 0 && selectedContacts.length === 0)}
                                 className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 text-sm font-medium"
                             >
                                 {processing ? 'Agregando...' : 'Agregar Seleccionados'}
@@ -673,8 +803,37 @@ export default function EventDetails() {
                                 {selectedGuest.contact.nombres} {selectedGuest.contact.primerApellido}
                             </div>
                             {selectedGuest.qrToken && (
-                                <div className="text-xs text-slate-400 mt-2">
-                                    QR del evento: {selectedGuest.qrToken.slice(0, 16)}...
+                                <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+                                    <div className="text-xs font-bold uppercase tracking-wide text-slate-400">Liga personal</div>
+                                    <div className="text-sm text-slate-600 break-all">{buildInvitationUrl(selectedGuest)}</div>
+                                    <div className="flex gap-2 flex-wrap">
+                                        <a
+                                            href={buildInvitationUrl(selectedGuest)}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                                        >
+                                            <LinkIcon size={15} />
+                                            Abrir invitación
+                                        </a>
+                                        <button
+                                            type="button"
+                                            onClick={() => copyInvitationUrl(selectedGuest)}
+                                            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                                        >
+                                            <Copy size={15} />
+                                            Copiar liga
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => resendInvitation(selectedGuest)}
+                                            disabled={resendingInvitationId === selectedGuest.id}
+                                            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                                        >
+                                            <Send size={15} />
+                                            {resendingInvitationId === selectedGuest.id ? 'Reenviando...' : 'Reenviar correo'}
+                                        </button>
+                                    </div>
                                 </div>
                             )}
                         </div>

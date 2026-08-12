@@ -148,7 +148,8 @@ export default function EventScanner() {
         setMessage(null);
         try {
             const data = await request<InvitationLookup>(`/events/scan/${lookupResult.guest.qrToken}`, {
-                method: 'POST'
+                method: 'POST',
+                body: JSON.stringify({ eventId })
             });
             setLookupResult(data);
             setMessage('Asistencia registrada correctamente.');

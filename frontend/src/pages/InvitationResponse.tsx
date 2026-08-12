@@ -20,6 +20,8 @@ interface InvitationPayload {
         cargo?: string;
         institucion?: string;
     };
+    invitationUrl: string;
+    qrImageUrl?: string | null;
 }
 
 export default function InvitationResponse() {
@@ -181,6 +183,26 @@ export default function InvitationResponse() {
                             No podré asistir
                         </button>
                     </div>
+
+                    {payload.qrImageUrl && (
+                        <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
+                            <p className="text-sm font-semibold text-slate-700">Tu QR personal</p>
+                            <p className="text-xs text-slate-500 mt-1">Puedes presentarlo directamente desde esta página el día del evento.</p>
+                            <div className="mt-4 flex flex-col items-center gap-3">
+                                <img
+                                    src={payload.qrImageUrl}
+                                    alt="QR personal del invitado"
+                                    className="w-56 max-w-full rounded-2xl border border-slate-200 bg-white p-3"
+                                />
+                                <a
+                                    href={payload.invitationUrl}
+                                    className="text-xs text-blue-600 hover:text-blue-700 break-all text-center"
+                                >
+                                    {payload.invitationUrl}
+                                </a>
+                            </div>
+                        </div>
+                    )}
 
                     <div className="rounded-2xl border border-dashed border-slate-300 p-4 text-sm text-slate-500">
                         <p className="font-semibold text-slate-700">Importante</p>

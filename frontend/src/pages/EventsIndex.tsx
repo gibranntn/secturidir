@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { request } from '../api/client';
+import { request, ApiError } from '../api/client';
 import { Calendar, Clock, Search, FileText, FileSpreadsheet } from 'lucide-react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -22,10 +22,21 @@ export default function EventsIndex() {
     const [events, setEvents] = useState<Event[]>([]);
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState('');
+    const [pageMessage, setPageMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
     // Delete Modal State
     const [deleteModalOpen, setDeleteModalOpen] = useState(false);
     const [itemToDelete, setItemToDelete] = useState<{ id: number; name: string } | null>(null);
+
+    const getActionErrorMessage = (error: unknown, fallback: string) => {
+        if (error instanceof ApiError && error.status === 403) {
+            return error.message;
+        }
+        if (error instanceof Error && error.message) {
+            return error.message;
+        }
+        return fallback;
+    };
 
     const fetchEvents = async () => {
         try {
@@ -51,11 +62,13 @@ export default function EventsIndex() {
 
     const confirmDelete = async () => {
         if (!itemToDelete) return;
+        setPageMessage(null);
         try {
             await request(`/events/${itemToDelete.id}`, { method: 'DELETE' });
             fetchEvents();
+            setPageMessage({ type: 'success', text: 'Evento eliminado correctamente.' });
         } catch (error) {
-            alert('Error al eliminar el evento');
+            setPageMessage({ type: 'error', text: getActionErrorMessage(error, 'No se pudo eliminar el evento.') });
         }
     };
 
@@ -84,6 +97,11 @@ export default function EventsIndex() {
 
     return (
         <div className="space-y-6">
+            {pageMessage && (
+                <div className={`rounded-2xl border p-4 text-sm ${pageMessage.type === 'success' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-700'}`}>
+                    {pageMessage.text}
+                </div>
+            )}
             <DeleteModal
                 isOpen={deleteModalOpen}
                 onClose={() => setDeleteModalOpen(false)}

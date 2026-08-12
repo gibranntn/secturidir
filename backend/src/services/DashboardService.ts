@@ -1,9 +1,8 @@
 import prisma from '../config/db';
 import { sendEmail } from '../utils/email';
 import { EmailSenderType } from '../utils/emailSenders';
-
-type MemberHealth = 'green' | 'yellow' | 'red';
-type ReminderStage = 'yellow_initial' | 'yellow_repeat' | 'pre_red' | 'red';
+import { DashboardReminderHistoryService } from './DashboardReminderHistoryService';
+import { ListHealthService, ReminderStage } from './ListHealthService';
 
 interface ListOwner {
     id: number;
@@ -26,60 +25,11 @@ interface ListWithMembersAndOwner {
 }
 
 export class DashboardService {
+    private listHealthService = new ListHealthService();
+
     private normalizeEmail(email?: string | null) {
         const normalized = email?.trim().toLowerCase();
         return normalized ? normalized : null;
-    }
-
-    private getMemberHealth(lastVerified: Date | null, now: Date = new Date()): MemberHealth {
-        if (!lastVerified) return 'red';
-        const months = (now.getTime() - lastVerified.getTime()) / (1000 * 60 * 60 * 24 * 30.44);
-        if (months < 1.5) return 'green';
-        if (months < 2.5) return 'yellow';
-        return 'red';
-    }
-
-    private getDaysSince(lastVerified: Date | null, now: Date = new Date()) {
-        if (!lastVerified) return 999;
-        return Math.floor((now.getTime() - lastVerified.getTime()) / (1000 * 60 * 60 * 24));
-    }
-
-    private getReminderStage(maxDaysSinceVerification: number): ReminderStage | null {
-        if (maxDaysSinceVerification >= 76) return 'red';
-        if (maxDaysSinceVerification >= 75) return 'pre_red';
-        if (maxDaysSinceVerification >= 60) return 'yellow_repeat';
-        if (maxDaysSinceVerification >= 45) return 'yellow_initial';
-        return null;
-    }
-
-    private getReminderStageLabel(stage: ReminderStage) {
-        switch (stage) {
-            case 'yellow_initial':
-                return 'Amarillo inicial';
-            case 'yellow_repeat':
-                return 'Amarillo reincidente';
-            case 'pre_red':
-                return 'Pre-rojo';
-            case 'red':
-                return 'Rojo';
-            default:
-                return stage;
-        }
-    }
-
-    private getReminderStageDescription(stage: ReminderStage) {
-        switch (stage) {
-            case 'yellow_initial':
-                return 'La lista ya requiere seguimiento preventivo.';
-            case 'yellow_repeat':
-                return 'La lista sigue pendiente y necesita atencion pronta.';
-            case 'pre_red':
-                return 'La lista esta por entrar a estado critico.';
-            case 'red':
-                return 'La lista ya se encuentra en estado critico.';
-            default:
-                return '';
-        }
     }
 
     private assessReminderStage(list: ListWithMembersAndOwner, now: Date) {
@@ -87,17 +37,17 @@ export class DashboardService {
         let maxDaysSinceVerification = 0;
 
         list.members.forEach((member) => {
-            const health = this.getMemberHealth(member.lastVerified, now);
-            const daysSinceVerification = this.getDaysSince(member.lastVerified, now);
+            const health = this.listHealthService.getMemberHealth(member.lastVerified, now);
+            const daysSinceVerification = this.listHealthService.getDaysSince(member.lastVerified, now);
             stats[health]++;
             maxDaysSinceVerification = Math.max(maxDaysSinceVerification, daysSinceVerification);
         });
 
-        const stage = this.getReminderStage(maxDaysSinceVerification);
+        const stage = this.listHealthService.getReminderStage(maxDaysSinceVerification);
         return {
             stage,
-            stageLabel: stage ? this.getReminderStageLabel(stage) : null,
-            stageDescription: stage ? this.getReminderStageDescription(stage) : null,
+            stageLabel: stage ? this.listHealthService.getReminderStageLabel(stage) : null,
+            stageDescription: stage ? this.listHealthService.getReminderStageDescription(stage) : null,
             maxDaysSinceVerification,
             stats
         };
@@ -244,7 +194,7 @@ export class DashboardService {
         };
     }
 
-    async sendOverdueListReminders() {
+    async sendOverdueListReminders(options?: { mode?: 'manual' | 'automatic'; actorEmail?: string; actorUserId?: number }) {
         const now = new Date();
         const allListsWithMembers = await this.getListsWithMembersAndOwners();
         const admins = await this.getAdminRecipients();
@@ -466,7 +416,7 @@ export class DashboardService {
             }
         }
 
-        return {
+        const result = {
             totalOverdueLists: assessedLists.length,
             totalListsNeedingAttention: assessedLists.length,
             recipients: groupedByOwner.size + admins.length,
@@ -481,5 +431,22 @@ export class DashboardService {
             skipped,
             errors
         };
+
+        DashboardReminderHistoryService.saveEntry({
+            id: `dashboard-reminders-${options?.mode || 'manual'}-${Date.now()}`,
+            createdAt: new Date().toISOString(),
+            createdBy: {
+                userId: options?.actorUserId,
+                email: options?.actorEmail
+            },
+            mode: options?.mode || 'manual',
+            sentCount: result.sentCount,
+            skippedCount: result.skippedCount,
+            errorCount: result.errorCount,
+            totalListsNeedingAttention: result.totalListsNeedingAttention,
+            stageCounts: result.stageCounts
+        });
+
+        return result;
     }
 }

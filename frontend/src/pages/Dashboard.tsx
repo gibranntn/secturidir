@@ -15,6 +15,10 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { request } from '../api/client';
 import BirthdayWidget from '../components/BirthdayWidget';
+type ListHealthRulesSettings = {
+    greenUntilDays: number;
+    yellowUntilDays: number;
+};
 
 const Dashboard = () => {
     const navigate = useNavigate();
@@ -22,12 +26,17 @@ const Dashboard = () => {
     const [loading, setLoading] = useState(true);
     const [sendingReminders, setSendingReminders] = useState(false);
     const [reminderResult, setReminderResult] = useState<any>(null);
+    const [healthRules, setHealthRules] = useState<ListHealthRulesSettings>({ greenUntilDays: 45, yellowUntilDays: 75 });
 
     useEffect(() => {
         const fetchStats = async () => {
             try {
-                const data = await request('/dashboard/stats');
+                const [data, healthRulesData] = await Promise.all([
+                    request('/dashboard/stats'),
+                    request<ListHealthRulesSettings>('/system-settings/list-health-rules')
+                ]);
                 setStats(data);
+                setHealthRules(healthRulesData);
             } catch (error) {
                 console.error('Error fetching dashboard stats:', error);
             } finally {
@@ -143,9 +152,9 @@ const Dashboard = () => {
                 {/* Legend */}
                 <div className="grid grid-cols-3 gap-4">
                     {[
-                        { label: 'Al día', count: stats.stats.health?.green || 0, color: 'emerald', desc: 'Menos de 1.5 meses' },
-                        { label: 'Mantenimiento', count: stats.stats.health?.yellow || 0, color: 'amber', desc: '1.5 – 2.5 meses' },
-                        { label: 'Crítico', count: stats.stats.health?.red || 0, color: 'red', desc: 'Más de 2.5 meses' },
+                        { label: 'Al día', count: stats.stats.health?.green || 0, color: 'emerald', desc: `Menos de ${healthRules.greenUntilDays} días` },
+                        { label: 'Mantenimiento', count: stats.stats.health?.yellow || 0, color: 'amber', desc: `${healthRules.greenUntilDays} – ${healthRules.yellowUntilDays - 1} días` },
+                        { label: 'Crítico', count: stats.stats.health?.red || 0, color: 'red', desc: `${healthRules.yellowUntilDays}+ días` },
                     ].map(({ label, count, color, desc }) => (
                         <div key={label} className={`text-center p-4 rounded-2xl bg-${color}-50 border border-${color}-100`}>
                             <p className={`text-3xl font-extrabold text-${color}-600`}>{count}</p>

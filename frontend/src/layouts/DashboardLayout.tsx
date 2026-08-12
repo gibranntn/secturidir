@@ -1,5 +1,5 @@
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Users, Calendar, Mail, LogOut, User, Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { LayoutDashboard, Users, Calendar, Mail, LogOut, User, Check, ChevronLeft, ChevronRight, Settings } from 'lucide-react';
 import { useState } from 'react';
 
 export default function DashboardLayout() {
@@ -104,6 +104,7 @@ export default function DashboardLayout() {
                             </div>
                             <NavItem to="/admin/approvals" icon={<Check size={22} />} label="Aprobaciones" isOpen={isSidebarOpen} />
                             <NavItem to="/users" icon={<Users size={22} />} label="Usuarios" isOpen={isSidebarOpen} />
+                            <NavItem to="/admin/settings" icon={<Settings size={22} />} label="Configuración" isOpen={isSidebarOpen} />
                         </>
                     )}
                 </nav>

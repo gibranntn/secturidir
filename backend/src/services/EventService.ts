@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import prisma from '../config/db';
+import QRCode from 'qrcode';
 
 type UpdateGuestPayload = {
     status?: string;
@@ -17,6 +18,94 @@ export class EventService {
     private normalizeEmail(email?: string | null) {
         const normalized = email?.trim().toLowerCase();
         return normalized || null;
+    }
+
+    private getAppBaseUrl() {
+        return (process.env.APP_BASE_URL || process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '');
+    }
+
+    private escapeHtml(value: string) {
+        return value
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    private formatEventDate(value?: Date | null) {
+        if (!value) return null;
+
+        return new Intl.DateTimeFormat('es-MX', {
+            dateStyle: 'full',
+            timeStyle: 'short',
+            timeZone: process.env.APP_TIMEZONE || 'America/Mexico_City'
+        }).format(new Date(value));
+    }
+
+    private async buildQrDataUrl(value: string) {
+        return QRCode.toDataURL(value, {
+            margin: 1,
+            width: 260,
+            color: {
+                dark: '#0f172a',
+                light: '#ffffff'
+            }
+        });
+    }
+
+    private buildInvitationEmailHtml(options: {
+        recipientName: string;
+        cargo?: string | null;
+        organization?: string | null;
+        eventName: string;
+        eventDate?: Date | null;
+        invitationUrl: string;
+        qrImageUrl: string;
+    }) {
+        const eventDateLabel = this.formatEventDate(options.eventDate);
+
+        return `
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8" />
+</head>
+<body style="margin:0;padding:0;background:#f8fafc;font-family:Arial,sans-serif;color:#0f172a;">
+    <div style="max-width:680px;margin:0 auto;padding:28px 18px;">
+        <div style="background:white;border-radius:24px;padding:32px;border:1px solid #e2e8f0;box-shadow:0 12px 40px rgba(15,23,42,0.08);">
+            <div style="margin-bottom:18px;">
+                <div style="font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:#64748b;font-weight:700;">Invitación institucional</div>
+                <h1 style="margin:10px 0 0;font-size:30px;line-height:1.1;color:#0f172a;">${this.escapeHtml(options.eventName)}</h1>
+                ${eventDateLabel ? `<p style="margin:12px 0 0;color:#475569;font-size:14px;">Fecha y hora del evento: <strong>${this.escapeHtml(eventDateLabel)}</strong></p>` : ''}
+            </div>
+            <div style="margin-bottom: 22px; padding: 18px 20px; border-radius: 18px; background: #f8fafc; border: 1px solid #e2e8f0;">
+                <p style="margin: 0; font-size: 17px; line-height: 1.7; color: #0f172a; font-weight: 600;">Estimado(a) ${this.escapeHtml(options.recipientName)}</p>
+                ${(options.cargo || options.organization) ? `
+                    <p style="margin: 10px 0 0; color: #475569; font-size: 14px; line-height: 1.7;">
+                        ${options.cargo ? `<strong>Cargo:</strong> ${this.escapeHtml(options.cargo)}` : ''}
+                        ${options.cargo && options.organization ? '<br>' : ''}
+                        ${options.organization ? `<strong>Institución:</strong> ${this.escapeHtml(options.organization)}` : ''}
+                    </p>
+                ` : ''}
+            </div>
+            <div style="font-size:16px;line-height:1.75;color:#334155;">
+                <p>Te reenviamos tu invitación personal al evento.</p>
+                <p>Puedes confirmar o rechazar tu asistencia desde tu liga individual. El día del evento tu acceso se validará con este mismo QR.</p>
+            </div>
+            <div style="margin-top: 28px; padding: 24px; border-radius: 18px; background: #eff6ff; border: 1px solid #bfdbfe;">
+                <a href="${options.invitationUrl}" style="display: inline-block; background: #2563eb; color: white; text-decoration: none; padding: 14px 20px; border-radius: 12px; font-weight: 700;">
+                    Abrir invitación personal
+                </a>
+                <div style="margin-top: 20px;">
+                    <img src="${options.qrImageUrl}" alt="QR de acceso al evento" style="width: 220px; max-width: 100%; border-radius: 16px; border: 1px solid #dbeafe; background: white; padding: 10px;" />
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
+        `;
     }
 
     async createEvent(data: { name: string; date: Date | string }) {
@@ -368,6 +457,9 @@ export class EventService {
             throw new Error('Invitation not found');
         }
 
+        const invitationUrl = `${this.getAppBaseUrl()}/invitation/${guest.qrToken}`;
+        const qrImageUrl = guest.qrToken ? await this.buildQrDataUrl(invitationUrl) : null;
+
         return {
             event: {
                 id: guest.event.id,
@@ -384,7 +476,9 @@ export class EventService {
                 photoUrl: guest.contact.photoUrl,
                 cargo: guest.contact.cargo,
                 institucion: guest.contact.institucion
-            }
+            },
+            invitationUrl,
+            qrImageUrl
         };
     }
 
@@ -445,6 +539,10 @@ export class EventService {
             throw new Error('QR no encontrado');
         }
 
+        if (guest.status === 'ATTENDED' && guest.attendedAt) {
+            return guest;
+        }
+
         const now = new Date();
         return await prisma.eventGuest.update({
             where: { id: guest.id },
@@ -465,6 +563,77 @@ export class EventService {
                 contact: true
             }
         });
+    }
+
+    async resendInvitation(eventId: number, guestId: number, actorUserId?: number) {
+        const guest = await prisma.eventGuest.findFirst({
+            where: {
+                id: guestId,
+                eventId
+            },
+            include: {
+                event: true,
+                contact: true
+            }
+        });
+
+        if (!guest) {
+            throw new Error('Guest not found');
+        }
+
+        const email = this.normalizeEmail(guest.contact.email);
+        if (!email) {
+            throw new Error('El invitado no tiene correo disponible.');
+        }
+
+        if (!guest.qrToken) {
+            guest.qrToken = this.buildGuestToken();
+            await prisma.eventGuest.update({
+                where: { id: guest.id },
+                data: { qrToken: guest.qrToken }
+            });
+        }
+
+        const invitationUrl = `${this.getAppBaseUrl()}/invitation/${guest.qrToken}`;
+        const qrImageUrl = await this.buildQrDataUrl(invitationUrl);
+        const { sendEmail } = await import('../utils/email');
+        const { EmailSenderType } = await import('../utils/emailSenders');
+
+        await sendEmail({
+            to: email,
+            subject: guest.event.name,
+            html: this.buildInvitationEmailHtml({
+                recipientName: `${guest.contact.nombres} ${guest.contact.primerApellido}`.trim(),
+                cargo: guest.contact.cargo,
+                organization: guest.contact.institucion,
+                eventName: guest.event.name,
+                eventDate: guest.event.date,
+                invitationUrl,
+                qrImageUrl
+            })
+        }, EmailSenderType.invitations);
+
+        await prisma.eventGuest.update({
+            where: { id: guest.id },
+            data: {
+                contacted: true,
+                confirmationMethod: 'LINK',
+                lastContactedAt: new Date(),
+                history: {
+                    create: {
+                        action: 'RESENT',
+                        method: 'LINK',
+                        comment: 'Invitación reenviada manualmente desde la gestión del evento.',
+                        createdByUserId: actorUserId
+                    }
+                }
+            }
+        });
+
+        return {
+            ok: true,
+            invitationUrl
+        };
     }
 
     async deleteEvent(id: number) {

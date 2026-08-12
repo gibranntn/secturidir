@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { request, BASE_URL } from '../api/client';
+import { request, BASE_URL, ApiError } from '../api/client';
 import { ArrowLeft, FileText, Users, Send, CheckCircle, Clock, Paperclip, Download, AlertTriangle } from 'lucide-react';
 
 interface Recipient {
@@ -60,6 +60,17 @@ export default function CampaignDetails() {
     const [recipientOverrides, setRecipientOverrides] = useState<Record<string, number>>({});
     const [loading, setLoading] = useState(true);
     const [processing, setProcessing] = useState(false);
+    const [pageMessage, setPageMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+    const getActionErrorMessage = (error: unknown, fallback: string) => {
+        if (error instanceof ApiError && error.status === 403) {
+            return error.message;
+        }
+        if (error instanceof Error && error.message) {
+            return error.message;
+        }
+        return fallback;
+    };
 
     useEffect(() => {
         const fetchData = async () => {
@@ -92,16 +103,17 @@ export default function CampaignDetails() {
     const handleSend = async () => {
         if (!confirm('¿Estás seguro de enviar este pre-evento?')) return;
         setProcessing(true);
+        setPageMessage(null);
         try {
             await request(`/campaigns/${id}/status`, {
                 method: 'POST',
                 body: JSON.stringify({ status: 'SENT', recipientOverrides: buildOverridePayload() })
             });
             setCampaign((prev) => prev ? { ...prev, status: 'SENT' } : null);
-            alert('Pre-evento enviado correctamente.');
+            setPageMessage({ type: 'success', text: 'Pre-evento enviado correctamente.' });
         } catch (error) {
             console.error('Error sending campaign:', error);
-            alert(error instanceof Error ? error.message : 'Error al enviar el pre-evento');
+            setPageMessage({ type: 'error', text: getActionErrorMessage(error, 'No se pudo enviar el pre-evento.') });
         } finally {
             setProcessing(false);
         }
@@ -110,16 +122,17 @@ export default function CampaignDetails() {
     const handleApprove = async () => {
         if (!confirm('¿Estás seguro de aprobar este pre-evento? Si tiene fecha de evento, se creará automáticamente.')) return;
         setProcessing(true);
+        setPageMessage(null);
         try {
             await request(`/campaigns/${id}/approve`, {
                 method: 'POST',
                 body: JSON.stringify({ recipientOverrides: buildOverridePayload() })
             });
             setCampaign((prev) => prev ? { ...prev, status: 'APPROVED' } : null);
-            alert('Pre-evento aprobado correctamente.');
+            setPageMessage({ type: 'success', text: 'Pre-evento aprobado correctamente.' });
         } catch (error) {
             console.error('Error approving campaign:', error);
-            alert(error instanceof Error ? error.message : 'Error al aprobar el pre-evento');
+            setPageMessage({ type: 'error', text: getActionErrorMessage(error, 'No se pudo aprobar el pre-evento.') });
         } finally {
             setProcessing(false);
         }
@@ -127,15 +140,17 @@ export default function CampaignDetails() {
 
     const handleStatusChange = async (newStatus: string) => {
         if (!confirm(`¿Estás seguro de cambiar el estado a ${newStatus}?`)) return;
+        setPageMessage(null);
         try {
             await request(`/campaigns/${id}/status`, {
                 method: 'POST',
                 body: JSON.stringify({ status: newStatus })
             });
             setCampaign(prev => prev ? { ...prev, status: newStatus } : null);
+            setPageMessage({ type: 'success', text: `Estado actualizado a ${newStatus}.` });
         } catch (error) {
             console.error('Error updating status:', error);
-            alert('Error al actualizar el estado');
+            setPageMessage({ type: 'error', text: getActionErrorMessage(error, 'No se pudo actualizar el estado.') });
         }
     };
 
@@ -180,6 +195,11 @@ export default function CampaignDetails() {
 
     return (
         <div className="max-w-6xl mx-auto space-y-6">
+            {pageMessage && (
+                <div className={`rounded-2xl border p-4 text-sm ${pageMessage.type === 'success' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-700'}`}>
+                    {pageMessage.text}
+                </div>
+            )}
             <div className="flex items-center justify-between gap-4 flex-wrap">
                 <div className="flex items-center gap-4">
                     <button onClick={() => navigate('/campaigns')} className="p-2 hover:bg-slate-100 rounded-full transition-colors">

@@ -43,7 +43,7 @@ const PERMISSION_GROUPS: PermGroup[] = [
         color: 'amber',
         perms: [
             { id: 'VIEW_CAMPAIGNS', label: 'Ver pre-eventos' },
-            { id: 'MANAGE_CAMPAIGNS', label: 'Crear / Editar pre-eventos' },
+            { id: 'CREATE_CAMPAIGNS', label: 'Crear / Editar pre-eventos' },
             { id: 'APPROVE_CAMPAIGNS', label: 'Aprobar pre-eventos' },
             { id: 'SEND_CAMPAIGNS', label: 'Enviar pre-eventos' },
         ],

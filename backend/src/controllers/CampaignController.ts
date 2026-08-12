@@ -2,6 +2,12 @@ import { Request, Response } from 'express';
 import { CampaignService } from '../services/CampaignService';
 
 const campaignService = new CampaignService();
+type AuthRequest = Request & {
+    user?: {
+        id?: number;
+        role?: string;
+    };
+};
 
 const parseRecipientOverrides = (value: unknown) => {
     if (!value) return [];
@@ -17,15 +23,13 @@ const parseRecipientOverrides = (value: unknown) => {
     return [];
 };
 
-export const createCampaign = async (req: Request, res: Response) => {
+export const createCampaign = async (req: AuthRequest, res: Response) => {
     try {
         const campaignData = req.body;
         if (req.file) {
             campaignData.attachmentUrl = `/uploads/${req.file.filename}`;
         }
-        if (campaignData.creatorId) {
-            campaignData.creatorId = parseInt(campaignData.creatorId);
-        }
+        campaignData.creatorId = req.user?.id || parseInt(campaignData.creatorId);
         if (typeof campaignData.listIds === 'string') {
             try {
                 campaignData.listIds = JSON.parse(campaignData.listIds);

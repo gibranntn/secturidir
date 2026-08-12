@@ -1,17 +1,11 @@
 import prisma from '../config/db';
 import { Prisma } from '@prisma/client';
 import { ContactService } from './ContactService';
+import { ListHealthService } from './ListHealthService';
 
 export class ListService {
     private contactService = new ContactService();
-
-    private getMemberHealth(lastVerified: Date | null, now: Date = new Date()): 'green' | 'yellow' | 'red' {
-        if (!lastVerified) return 'red';
-        const months = (now.getTime() - lastVerified.getTime()) / (1000 * 60 * 60 * 24 * 30.44);
-        if (months < 1.5) return 'green';
-        if (months < 2.5) return 'yellow';
-        return 'red';
-    }
+    private listHealthService = new ListHealthService();
 
     private async refreshListCycleIfFullyGreen(listId: number, now: Date) {
         const members = await prisma.listMember.findMany({
@@ -21,11 +15,11 @@ export class ListService {
 
         if (members.length === 0) return;
 
-        const allGreen = members.every((member) => this.getMemberHealth(member.lastVerified, now) === 'green');
+        const allGreen = members.every((member) => this.listHealthService.getMemberHealth(member.lastVerified, now) === 'green');
         if (!allGreen) return;
 
         const nextUpdateDue = new Date(now);
-        nextUpdateDue.setMonth(nextUpdateDue.getMonth() + 3);
+        nextUpdateDue.setDate(nextUpdateDue.getDate() + this.listHealthService.getRules().cycleDays);
 
         await prisma.list.update({
             where: { id: listId },
@@ -58,7 +52,8 @@ export class ListService {
 
     async createList(data: Prisma.ListCreateInput) {
         const now = new Date();
-        const nextUpdateDue = new Date(now.setMonth(now.getMonth() + 3));
+        const nextUpdateDue = new Date(now);
+        nextUpdateDue.setDate(nextUpdateDue.getDate() + this.listHealthService.getRules().cycleDays);
 
         return await prisma.list.create({
             data: {
@@ -102,7 +97,7 @@ export class ListService {
         const listsWithHealth = lists.map(list => {
             const stats = { green: 0, yellow: 0, red: 0 };
             list.members.forEach(m => {
-                stats[this.getMemberHealth(m.lastVerified, now)]++;
+                stats[this.listHealthService.getMemberHealth(m.lastVerified, now)]++;
             });
             const { members, ...rest } = list;
             return { ...rest, healthStats: stats };
@@ -296,7 +291,7 @@ export class ListService {
         await this.assertListAccess(id, userId, userRole);
         const now = new Date();
         const nextUpdateDue = new Date(now);
-        nextUpdateDue.setMonth(now.getMonth() + 3);
+        nextUpdateDue.setDate(nextUpdateDue.getDate() + this.listHealthService.getRules().cycleDays);
 
         return await prisma.list.update({
             where: { id },

@@ -9,6 +9,9 @@ import listRoutes from './routes/listRoutes';
 import importRoutes from './routes/importRoutes';
 import userRoutes from './routes/userRoutes';
 import birthdayRoutes from './routes/birthday.routes';
+import { BirthdayAutomationService } from './services/BirthdayAutomationService';
+import systemSettingsRoutes from './routes/systemSettingsRoutes';
+import { DashboardAutomationService } from './services/DashboardAutomationService';
 
 
 dotenv.config();
@@ -34,6 +37,7 @@ app.use('/api/import', importRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/birthdays', birthdayRoutes);
+app.use('/api/system-settings', systemSettingsRoutes);
 
 // Ruta dedicada para descargar la plantilla actualizada de importación de contactos
 app.get('/api/downloads/Plantilla_Importacion_Contactos.xlsx', (_req, res) => {
@@ -79,3 +83,8 @@ app.get('/', (req, res) => {
 app.listen(port, () => {
     console.log(`Server is running on port ${port}`);
 });
+
+const birthdayAutomationService = new BirthdayAutomationService();
+birthdayAutomationService.start();
+const dashboardAutomationService = new DashboardAutomationService();
+dashboardAutomationService.start();

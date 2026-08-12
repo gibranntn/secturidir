@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { request } from '../api/client';
+import { request, ApiError } from '../api/client';
 import { Check, X, Calendar, FileText, Search, FileSpreadsheet } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { exportToExcel, exportToPDF } from '../utils/exportUtils';
@@ -20,7 +20,18 @@ export default function AdminApprovals() {
     const [campaigns, setCampaigns] = useState<Campaign[]>([]);
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState('');
+    const [pageMessage, setPageMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
     const navigate = useNavigate();
+
+    const getActionErrorMessage = (error: unknown, fallback: string) => {
+        if (error instanceof ApiError && error.status === 403) {
+            return error.message;
+        }
+        if (error instanceof Error && error.message) {
+            return error.message;
+        }
+        return fallback;
+    };
 
     const fetchPendingCampaigns = async () => {
         try {
@@ -40,27 +51,33 @@ export default function AdminApprovals() {
 
     const handleApprove = async (id: number) => {
         if (!confirm('¿Estás seguro de aprobar este pre-evento? Si tiene fecha de evento, se creará automáticamente.')) return;
+        setPageMessage(null);
         try {
             await request(`/campaigns/${id}/approve`, { method: 'POST' });
             fetchPendingCampaigns();
-            alert('Pre-evento aprobado exitosamente.');
+            setPageMessage({ type: 'success', text: 'Pre-evento aprobado exitosamente.' });
         } catch (error) {
             console.error('Error approving campaign:', error);
-            alert(error instanceof Error ? `${error.message}\n\nAbre \"Ver Detalles\" para resolver el correo duplicado y elegir el cargo correcto.` : 'Error al aprobar el pre-evento.');
+            setPageMessage({
+                type: 'error',
+                text: `${getActionErrorMessage(error, 'No se pudo aprobar el pre-evento.')} Abre "Ver Detalles" para resolver duplicados si aplica.`
+            });
         }
     };
 
     const handleReject = async (id: number) => {
         if (!confirm('¿Estás seguro de rechazar este pre-evento? Volverá a estado Borrador.')) return;
+        setPageMessage(null);
         try {
             await request(`/campaigns/${id}/status`, {
                 method: 'POST',
                 body: JSON.stringify({ status: 'DRAFT' })
             });
             fetchPendingCampaigns();
+            setPageMessage({ type: 'success', text: 'Pre-evento regresado a borrador.' });
         } catch (error) {
             console.error('Error rejecting campaign:', error);
-            alert('Error al rechazar el pre-evento.');
+            setPageMessage({ type: 'error', text: getActionErrorMessage(error, 'No se pudo rechazar el pre-evento.') });
         }
     };
 
@@ -91,6 +108,11 @@ export default function AdminApprovals() {
 
     return (
         <div className="max-w-5xl mx-auto space-y-6">
+            {pageMessage && (
+                <div className={`rounded-2xl border p-4 text-sm ${pageMessage.type === 'success' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-700'}`}>
+                    {pageMessage.text}
+                </div>
+            )}
             <div className="flex items-center justify-between">
                 <div>
                     <h1 className="text-2xl font-bold text-slate-800">Aprobación de Pre-eventos</h1>

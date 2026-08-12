@@ -19,6 +19,7 @@ import LoginPage from './pages/Login';
 import AdminApprovals from './pages/AdminApprovals';
 import BirthdayComposer from './pages/BirthdayComposer';
 import InvitationResponse from './pages/InvitationResponse';
+import AdminSettings from './pages/AdminSettings';
 
 const ProtectedRoute = ({ children }: { children: React.ReactElement }) => {
   const token = localStorage.getItem('token');
@@ -69,6 +70,7 @@ function App() {
           <Route path="users/new" element={<UserCreate />} />
           <Route path="users/:id/edit" element={<UserEdit />} />
           <Route path="admin/approvals" element={<AdminApprovals />} />
+          <Route path="admin/settings" element={<AdminSettings />} />
           <Route path="birthdays" element={<BirthdayComposer />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

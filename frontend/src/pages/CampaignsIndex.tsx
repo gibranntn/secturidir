@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { request } from '../api/client';
+import { request, ApiError } from '../api/client';
 import { Plus, Search, Mail, FileText, Send, CheckCircle, Clock, FileSpreadsheet } from 'lucide-react';
 import { exportToExcel, exportToPDF } from '../utils/exportUtils';
 import { motion } from 'framer-motion';
@@ -23,11 +23,22 @@ export default function CampaignsIndex() {
     const [campaigns, setCampaigns] = useState<Campaign[]>([]);
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState('');
+    const [pageMessage, setPageMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
     const navigate = useNavigate();
 
     // Delete Modal State
     const [deleteModalOpen, setDeleteModalOpen] = useState(false);
     const [itemToDelete, setItemToDelete] = useState<{ id: number; subject: string } | null>(null);
+
+    const getActionErrorMessage = (error: unknown, fallback: string) => {
+        if (error instanceof ApiError && error.status === 403) {
+            return error.message;
+        }
+        if (error instanceof Error && error.message) {
+            return error.message;
+        }
+        return fallback;
+    };
 
     const fetchCampaigns = async () => {
         setLoading(true);
@@ -54,11 +65,13 @@ export default function CampaignsIndex() {
 
     const confirmDelete = async () => {
         if (!itemToDelete) return;
+        setPageMessage(null);
         try {
             await request(`/campaigns/${itemToDelete.id}`, { method: 'DELETE' });
             fetchCampaigns();
+            setPageMessage({ type: 'success', text: 'Pre-evento eliminado correctamente.' });
         } catch (error) {
-            alert('Error al eliminar el pre-evento');
+            setPageMessage({ type: 'error', text: getActionErrorMessage(error, 'No se pudo eliminar el pre-evento.') });
         }
     };
 
@@ -102,6 +115,11 @@ export default function CampaignsIndex() {
 
     return (
         <div className="space-y-6">
+            {pageMessage && (
+                <div className={`rounded-2xl border p-4 text-sm ${pageMessage.type === 'success' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-700'}`}>
+                    {pageMessage.text}
+                </div>
+            )}
             <DeleteModal
                 isOpen={deleteModalOpen}
                 onClose={() => setDeleteModalOpen(false)}

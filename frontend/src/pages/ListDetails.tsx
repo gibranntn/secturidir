@@ -65,6 +65,12 @@ interface List {
     members: ListMember[];
 }
 
+interface ListHealthRulesSettings {
+    greenUntilDays: number;
+    yellowUntilDays: number;
+    cycleDays: number;
+}
+
 interface ConsultationMembership {
     listId: number;
     listName: string;
@@ -112,6 +118,7 @@ export default function ListDetails() {
     const [importPrecheck, setImportPrecheck] = useState<any>(null);
     const [importColumnMapping, setImportColumnMapping] = useState<ImportColumnMapping>({});
     const [precheckingImport, setPrecheckingImport] = useState(false);
+    const [healthRules, setHealthRules] = useState<ListHealthRulesSettings>({ greenUntilDays: 45, yellowUntilDays: 75, cycleDays: 90 });
     const user = JSON.parse(localStorage.getItem('user') || '{}');
 
     const parsePermissions = (): string[] => {
@@ -239,6 +246,18 @@ export default function ListDetails() {
         fetchList();
     }, [id]);
 
+    useEffect(() => {
+        const fetchHealthRules = async () => {
+            try {
+                const data = await request<ListHealthRulesSettings>('/system-settings/list-health-rules');
+                setHealthRules(data);
+            } catch (error) {
+                console.error('Error fetching health rules:', error);
+            }
+        };
+        fetchHealthRules();
+    }, []);
+
     const handleSearchContacts = async () => {
         if (searchContact.length < 3) return;
         try {
@@ -320,9 +339,9 @@ export default function ListDetails() {
 
     const getHealthColor = (lastVerified?: string) => {
         if (!lastVerified) return 'bg-red-500';
-        const months = (new Date().getTime() - new Date(lastVerified).getTime()) / (1000 * 60 * 60 * 24 * 30.44);
-        if (months < 1.5) return 'bg-emerald-500';
-        if (months < 2.5) return 'bg-yellow-500';
+        const days = Math.floor((new Date().getTime() - new Date(lastVerified).getTime()) / (1000 * 60 * 60 * 24));
+        if (days < healthRules.greenUntilDays) return 'bg-emerald-500';
+        if (days < healthRules.yellowUntilDays) return 'bg-yellow-500';
         return 'bg-red-500';
     };
 

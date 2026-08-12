@@ -154,6 +154,17 @@ export class EventController {
         }
     }
 
+    async resendInvitation(req: AuthRequest, res: Response) {
+        try {
+            const eventId = parseInt(req.params.id);
+            const guestId = parseInt(req.params.guestId);
+            const result = await eventService.resendInvitation(eventId, guestId, req.user?.id);
+            res.json(result);
+        } catch (error) {
+            res.status(400).json({ error: error instanceof Error ? error.message : 'Error resending invitation' });
+        }
+    }
+
     async deleteEvent(req: Request, res: Response) {
         try {
             const id = parseInt(req.params.id);
